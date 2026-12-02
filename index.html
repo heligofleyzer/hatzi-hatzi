@@ -14,6 +14,8 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <!-- Canvas Confetti -->
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  <!-- Tesseract.js OCR (Hebrew + English) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
   <script>
     tailwind.config = {
@@ -45,6 +47,11 @@
       to { transform: translateY(0); opacity: 1; }
     }
     .animate-toast { animation: slideDownToast 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    @keyframes scanLaser {
+      0%, 100% { top: 8%; opacity: 0.9; }
+      50% { top: 88%; opacity: 1; }
+    }
+    .animate-scan-laser { animation: scanLaser 2s ease-in-out infinite; }
   </style>
 </head>
 <body class="text-slate-800 antialiased min-h-screen flex flex-col justify-between relative">
@@ -227,8 +234,8 @@
       <!-- Action Buttons -->
       <div class="flex items-center gap-2 w-full sm:w-auto">
         <button onclick="openOcrModal()" class="flex-1 sm:flex-none px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold text-xs hover:bg-slate-50 transition-colors flex items-center justify-center gap-2 shadow-sm">
-          <i data-lucide="scan-line" class="w-4 h-4 text-brand-600"></i>
-          <span>סרוק קבלה ב-AI</span>
+          <i data-lucide="camera" class="w-4 h-4 text-brand-600"></i>
+          <span>סרוק קבלה במצלמה</span>
         </button>
         <button onclick="openAddExpenseModal()" class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-brand-600 text-white font-bold text-xs hover:bg-brand-700 transition-colors flex items-center justify-center gap-2 shadow-md shadow-brand-500/20">
           <i data-lucide="plus" class="w-4 h-4"></i>
@@ -604,77 +611,205 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: AI OCR RECEIPT SCANNER ==================== -->
-  <div id="ocr-modal" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden flex items-center justify-center p-4">
-    <div class="bg-white w-full max-w-lg rounded-3xl p-6 shadow-2xl space-y-4 border border-slate-100 max-h-[90vh] flex flex-col justify-between">
-      
-      <div>
-        <div class="flex justify-between items-center pb-2 border-b border-slate-100">
-          <div class="flex items-center gap-2">
-            <div class="p-1.5 bg-brand-100 text-brand-600 rounded-xl">
-              <i data-lucide="sparkles" class="w-4 h-4"></i>
-            </div>
-            <h3 class="font-bold text-slate-900 text-base">סורק קבלות חכם (AI Vision)</h3>
+  <!-- ==================== MODAL: CAMERA & OCR RECEIPT SCANNER ==================== -->
+  <div id="ocr-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white w-full max-w-lg rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-100 max-h-[92vh] flex flex-col overflow-hidden">
+
+      <!-- Modal Header -->
+      <div class="flex justify-between items-center pb-3 border-b border-slate-100 shrink-0">
+        <div class="flex items-center gap-2">
+          <div class="p-1.5 bg-brand-100 text-brand-600 rounded-xl">
+            <i data-lucide="camera" class="w-4 h-4"></i>
           </div>
-          <button onclick="closeOcrModal()" class="text-slate-400 hover:text-slate-600 p-1">
-            <i data-lucide="x" class="w-5 h-5"></i>
+          <div>
+            <h3 class="font-bold text-slate-900 text-base leading-tight">סורק קבלות חכם</h3>
+            <p class="text-[11px] text-slate-400">צלם קבלה והמערכת תקרא ותוסיף את הפריטים</p>
+          </div>
+        </div>
+        <button onclick="closeOcrModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Hidden file input for camera/gallery fallback -->
+      <input type="file" id="ocr-file-input" accept="image/*" capture="environment" class="hidden" onchange="handleReceiptFileSelect(event)">
+      <canvas id="ocr-capture-canvas" class="hidden"></canvas>
+
+      <!-- STEP 1: CAMERA VIEW -->
+      <div id="ocr-step-camera" class="mt-4 flex-1 flex flex-col gap-3 overflow-y-auto">
+        <div class="relative bg-slate-950 rounded-2xl overflow-hidden aspect-[3/4] sm:aspect-[4/3] flex items-center justify-center border border-slate-200">
+          <video id="ocr-camera-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+
+          <!-- Receipt alignment frame overlay -->
+          <div id="ocr-camera-guide" class="pointer-events-none absolute inset-4 border-2 border-dashed border-white/60 rounded-2xl flex flex-col justify-between p-3">
+            <div class="flex justify-between">
+              <span class="w-5 h-5 border-t-4 border-r-4 border-brand-400 rounded-tr-lg"></span>
+              <span class="w-5 h-5 border-t-4 border-l-4 border-brand-400 rounded-tl-lg"></span>
+            </div>
+            <div class="text-center">
+              <span class="bg-slate-900/70 text-white text-[11px] font-medium px-3 py-1 rounded-full backdrop-blur-sm">
+                מקם את הקבלה בתוך המסגרת בתאורה טובה
+              </span>
+            </div>
+            <div class="flex justify-between">
+              <span class="w-5 h-5 border-b-4 border-r-4 border-brand-400 rounded-br-lg"></span>
+              <span class="w-5 h-5 border-b-4 border-l-4 border-brand-400 rounded-bl-lg"></span>
+            </div>
+          </div>
+
+          <!-- Switch camera button -->
+          <button id="ocr-switch-cam-btn" onclick="switchReceiptCamera()" title="החלף מצלמה" class="hidden absolute top-3 left-3 bg-slate-900/70 hover:bg-slate-900 text-white p-2 rounded-xl backdrop-blur-sm transition">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          </button>
+
+          <!-- Camera loading / permission fallback overlay -->
+          <div id="ocr-camera-fallback" class="hidden absolute inset-0 bg-slate-900/95 text-white p-6 flex flex-col items-center justify-center text-center gap-3">
+            <div class="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center text-indigo-300">
+              <i data-lucide="camera-off" class="w-6 h-6"></i>
+            </div>
+            <div>
+              <h4 class="font-bold text-sm" id="ocr-camera-fallback-title">המצלמה לא זמינה כרגע</h4>
+              <p class="text-xs text-slate-300 mt-1 leading-relaxed" id="ocr-camera-fallback-desc">
+                ניתן להעלות תמונת קבלה מהמכשיר או לצלם דרך מצלמת הטלפון.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2 mt-1">
+              <button onclick="triggerReceiptFileUpload()" class="bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition flex items-center gap-1.5">
+                <i data-lucide="upload" class="w-4 h-4"></i>
+                בחר / צלם תמונת קבלה
+              </button>
+              <button onclick="startReceiptCamera()" class="bg-white/10 hover:bg-white/20 text-white font-semibold text-xs px-3.5 py-2.5 rounded-xl transition">
+                נסה שוב מצלמה
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Camera Action Controls -->
+        <div class="flex flex-col sm:flex-row gap-2">
+          <button id="ocr-capture-btn" onclick="captureAndScanReceipt()" class="flex-1 bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 px-4 rounded-xl transition flex items-center justify-center gap-2 text-xs shadow-md shadow-brand-500/20">
+            <i data-lucide="aperture" class="w-4 h-4"></i>
+            צלם וסרוק קבלה
+          </button>
+          <button onclick="triggerReceiptFileUpload()" class="px-4 py-3 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold rounded-xl transition flex items-center justify-center gap-1.5 text-xs">
+            <i data-lucide="image-plus" class="w-4 h-4 text-brand-600"></i>
+            העלה תמונה
           </button>
         </div>
 
-        <p class="text-xs text-slate-500 mt-2">
-          ה-AI קרא קבלה מ״שופרסל שלי״. סמן אילו פריטים <strong>משותפים לכל הדירה</strong> (פריטים לא מסומנים יישארו כהוצאה אישית שלך ולא יחולקו).
-        </p>
-
-        <!-- Receipt items list simulation -->
-        <div class="mt-4 border border-slate-200 rounded-2xl p-3 bg-slate-50 space-y-2 text-xs">
-          <label class="flex items-center justify-between p-2 bg-white rounded-xl border border-slate-200 cursor-pointer hover:border-brand-300">
-            <div class="flex items-center gap-2">
-              <input type="checkbox" checked onchange="recalcOcrTotal()" class="ocr-item w-4 h-4 text-brand-600 rounded" data-price="24.90">
-              <span class="font-semibold text-slate-800">🧻 נייר טואלט 32 גלילים (לילי)</span>
-            </div>
-            <span class="font-bold text-slate-700">₪24.90</span>
-          </label>
-
-          <label class="flex items-center justify-between p-2 bg-white rounded-xl border border-slate-200 cursor-pointer hover:border-brand-300">
-            <div class="flex items-center gap-2">
-              <input type="checkbox" checked onchange="recalcOcrTotal()" class="ocr-item w-4 h-4 text-brand-600 rounded" data-price="13.80">
-              <span class="font-semibold text-slate-800">🥛 2x חלב תנובה 3% קרטון</span>
-            </div>
-            <span class="font-bold text-slate-700">₪13.80</span>
-          </label>
-
-          <label class="flex items-center justify-between p-2 bg-white rounded-xl border border-slate-200 cursor-pointer hover:border-brand-300">
-            <div class="flex items-center gap-2">
-              <input type="checkbox" checked onchange="recalcOcrTotal()" class="ocr-item w-4 h-4 text-brand-600 rounded" data-price="32.50">
-              <span class="font-semibold text-slate-800">🫒 שמן זית כתית מעולה 750 מ״ל</span>
-            </div>
-            <span class="font-bold text-slate-700">₪32.50</span>
-          </label>
-
-          <label class="flex items-center justify-between p-2 bg-white rounded-xl border border-slate-200 cursor-pointer opacity-50 hover:opacity-100 transition-opacity">
-            <div class="flex items-center gap-2">
-              <input type="checkbox" onchange="recalcOcrTotal()" class="ocr-item w-4 h-4 text-brand-600 rounded" data-price="44.00">
-              <span class="text-slate-600">🍺 שישיית בירה (אישי)</span>
-            </div>
-            <span class="font-medium text-slate-500">₪44.00</span>
-          </label>
+        <div class="flex items-center justify-between text-[11px] text-slate-400 px-1">
+          <span>זיהוי טקסט בעברית ובאנגלית ישירות בדפדפן</span>
+          <button onclick="runDemoReceiptScan()" class="text-brand-600 hover:text-brand-700 font-semibold underline underline-offset-2">
+            בדוק עם קבלה לדוגמה
+          </button>
         </div>
       </div>
 
-      <!-- Total shared sum calculation -->
-      <div class="pt-3 border-t border-slate-100">
-        <div class="flex justify-between items-center mb-3">
-          <span class="text-xs text-slate-500">סך הכל משותף לדירה (מתחלק ל-4):</span>
-          <span id="ocr-shared-total" class="text-lg font-extrabold text-brand-600">₪71.20</span>
+      <!-- STEP 2: SCANNING / OCR PROGRESS -->
+      <div id="ocr-step-scanning" class="hidden mt-4 flex-1 flex flex-col items-center justify-center gap-4 py-2">
+        <div class="relative w-full max-w-xs aspect-[3/4] max-h-64 bg-slate-900 rounded-2xl overflow-hidden border border-slate-200 shadow-inner">
+          <img id="ocr-preview-img" src="" alt="תצוגת קבלה" class="w-full h-full object-contain opacity-90">
+          <!-- Animated scan laser -->
+          <div class="absolute inset-x-0 h-1 bg-gradient-to-r from-transparent via-brand-400 to-transparent shadow-[0_0_15px_3px_rgba(99,102,241,0.8)] animate-scan-laser"></div>
         </div>
-        <div class="flex gap-2">
-          <button onclick="approveOcrExpense()" class="flex-1 bg-brand-600 text-white font-bold py-2.5 rounded-xl hover:bg-brand-700 transition flex items-center justify-center gap-2 text-xs">
-            <i data-lucide="check" class="w-4 h-4"></i>
-            אישור והוספה כהוצאה משותפת
-          </button>
-          <button onclick="closeOcrModal()" class="px-4 py-2.5 border border-slate-200 text-slate-600 rounded-xl font-semibold hover:bg-slate-50 transition text-xs">
-            ביטול
-          </button>
+
+        <div class="w-full space-y-2 text-center">
+          <div class="flex items-center justify-between text-xs font-bold text-slate-700">
+            <span id="ocr-progress-text" class="flex items-center gap-1.5">
+              <i data-lucide="loader-2" class="w-4 h-4 text-brand-600 animate-spin"></i>
+              מאתחל סורק קבלות...
+            </span>
+            <span id="ocr-progress-pct" class="text-brand-600">0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+            <div id="ocr-progress-bar" class="h-full bg-gradient-to-l from-brand-600 to-indigo-400 rounded-full transition-all duration-200" style="width: 5%"></div>
+          </div>
+          <p class="text-[11px] text-slate-400">בסריקה הראשונה נטען מילון העברית, סריקות הבאות יהיו מהירות יותר</p>
+        </div>
+
+        <button onclick="retakeReceiptPhoto()" class="text-xs font-semibold text-slate-500 hover:text-slate-800 px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 transition">
+          ביטול וצילום מחדש
+        </button>
+      </div>
+
+      <!-- STEP 3: PARSED RECEIPT ITEMS REVIEW -->
+      <div id="ocr-step-results" class="hidden mt-3 flex-1 flex flex-col overflow-hidden">
+        <div class="flex-1 overflow-y-auto space-y-3 pl-1">
+
+          <!-- Receipt metadata & retake bar -->
+          <div class="flex items-center gap-3 p-2.5 bg-slate-50 rounded-2xl border border-slate-200">
+            <img id="ocr-result-thumb" src="" alt="תמונת קבלה" class="w-12 h-14 object-cover rounded-xl border border-slate-200 bg-white shrink-0">
+            <div class="flex-1 min-w-0 space-y-1.5">
+              <input type="text" id="ocr-expense-title" value="קניות סופרמרקט (סריקת קבלה)" placeholder="שם החנות / תיאור הקבלה" class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:ring-2 focus:ring-brand-500 outline-none">
+              <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                <select id="ocr-expense-category" class="bg-white border border-slate-200 rounded-lg px-2 py-1 font-medium text-slate-700 outline-none">
+                  <option value="סופר">🛒 סופר</option>
+                  <option value="בית">🧼 בית וניקיון</option>
+                  <option value="חשבונות">⚡ חשבונות</option>
+                  <option value="אחר">📦 אחר</option>
+                </select>
+                <select id="ocr-expense-payer" class="bg-white border border-slate-200 rounded-lg px-2 py-1 font-medium text-slate-700 outline-none">
+                  <!-- Populated dynamically -->
+                </select>
+              </div>
+            </div>
+            <button onclick="retakeReceiptPhoto()" title="צלם קבלה אחרת" class="shrink-0 p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-brand-600 hover:border-brand-300 transition text-[11px] font-bold flex flex-col items-center gap-0.5">
+              <i data-lucide="camera" class="w-4 h-4"></i>
+              <span>שוב</span>
+            </button>
+          </div>
+
+          <!-- Warning when OCR finds no clear item lines -->
+          <div id="ocr-warning-banner" class="hidden p-3 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900 flex items-start gap-2">
+            <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+            <div>
+              <strong class="font-bold">לא זוהו פריטים ומחירים בצורה ברורה.</strong>
+              <span class="block text-[11px] text-amber-800 mt-0.5">אפשר לצלם שוב בתאורה חזקה יותר, לבדוק את הטקסט שנקרא למטה, או להוסיף פריטים ידנית.</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-xs px-1">
+            <span class="font-bold text-slate-700">סמן פריטים משותפים (ניתן לערוך שם ומחיר):</span>
+            <button onclick="addManualOcrItem()" class="text-brand-600 hover:text-brand-800 font-bold flex items-center gap-1 text-[11px] bg-brand-50 px-2.5 py-1 rounded-lg">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              הוסף פריט
+            </button>
+          </div>
+
+          <!-- Dynamic parsed items list -->
+          <div id="ocr-items-list" class="border border-slate-200 rounded-2xl p-2.5 bg-slate-50 space-y-2 text-xs">
+            <!-- Dynamically populated -->
+          </div>
+
+          <!-- Collapsible Raw OCR Text -->
+          <details class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+            <summary class="cursor-pointer font-semibold text-slate-600 select-none">הצג טקסט גולמי שנקרא מהקבלה</summary>
+            <pre id="ocr-raw-text" class="mt-2 whitespace-pre-wrap break-words font-mono text-[10px] bg-white p-2 rounded-lg border border-slate-200 max-h-32 overflow-y-auto text-slate-700"></pre>
+          </details>
+
+        </div>
+
+        <!-- Total shared sum & approval footer -->
+        <div class="pt-3 mt-3 border-t border-slate-100 shrink-0 space-y-2.5">
+          <label class="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer select-none">
+            <input type="checkbox" id="ocr-split-separate" class="w-3.5 h-3.5 text-brand-600 rounded">
+            <span>הוסף כל פריט מסומן כהוצאה נפרדת ברשימת ההוצאות</span>
+          </label>
+
+          <div class="flex justify-between items-center">
+            <span id="ocr-split-label" class="text-xs text-slate-500">סך הכל משותף לדירה:</span>
+            <span id="ocr-shared-total" class="text-lg font-extrabold text-brand-600">₪0.00</span>
+          </div>
+
+          <div class="flex gap-2">
+            <button onclick="approveOcrExpense()" class="flex-1 bg-brand-600 text-white font-bold py-2.5 rounded-xl hover:bg-brand-700 transition flex items-center justify-center gap-2 text-xs shadow-md shadow-brand-500/20">
+              <i data-lucide="check" class="w-4 h-4"></i>
+              אישור והוספת הפריטים
+            </button>
+            <button onclick="closeOcrModal()" class="px-4 py-2.5 border border-slate-200 text-slate-600 rounded-xl font-semibold hover:bg-slate-50 transition text-xs">
+              ביטול
+            </button>
+          </div>
         </div>
       </div>
 
@@ -858,16 +993,28 @@
       renderAll();
     }
 
-    // Payer dropdown in Expense modal
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // Payer dropdown in Expense modal & OCR modal
     function renderPayerDropdown() {
-      const select = document.getElementById('exp-payer');
-      select.innerHTML = '';
-      roommates.forEach(rm => {
-        const opt = document.createElement('option');
-        opt.value = rm.name;
-        opt.textContent = rm.name + (rm.id === activeUser ? ' (אני)' : '');
-        if (rm.id === activeUser) opt.selected = true;
-        select.appendChild(opt);
+      ['exp-payer', 'ocr-expense-payer'].forEach(selectId => {
+        const select = document.getElementById(selectId);
+        if (!select) return;
+        select.innerHTML = '';
+        roommates.forEach(rm => {
+          const opt = document.createElement('option');
+          opt.value = rm.name;
+          opt.textContent = rm.name + (rm.id === activeUser ? ' (אני)' : '');
+          if (rm.id === activeUser) opt.selected = true;
+          select.appendChild(opt);
+        });
       });
     }
 
@@ -1129,23 +1276,30 @@
         if (exp.category === 'סופר') { catColor = "bg-emerald-50 text-emerald-700"; catIcon = "shopping-cart"; }
         if (exp.category === 'בית') { catColor = "bg-indigo-50 text-indigo-700"; catIcon = "home"; }
 
+        const itemsHtml = Array.isArray(exp.items) && exp.items.length > 0
+          ? `<div class="mt-2 flex flex-wrap gap-1.5">
+              ${exp.items.map(it => `<span class="inline-flex items-center gap-1 text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-lg border border-slate-200">${escapeHtml(it.name)} <strong class="text-slate-900">₪${Number(it.price).toFixed(2)}</strong></span>`).join('')}
+            </div>`
+          : '';
+
         item.innerHTML = `
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-2xl ${catColor} flex items-center justify-center shrink-0">
+          <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-2xl ${catColor} flex items-center justify-center shrink-0 mt-0.5">
               <i data-lucide="${catIcon}" class="w-5 h-5"></i>
             </div>
             <div>
-              <div class="flex items-center gap-2">
-                <span class="font-bold text-xs text-slate-900">${exp.title}</span>
-                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${catColor}">${exp.category}</span>
+              <div class="flex items-center flex-wrap gap-2">
+                <span class="font-bold text-xs text-slate-900">${escapeHtml(exp.title)}</span>
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${catColor}">${escapeHtml(exp.category)}</span>
                 ${exp.isBimonthly ? '<span class="text-[10px] bg-purple-50 text-purple-700 font-semibold px-2 py-0.5 rounded-full border border-purple-200">דו-חודשי</span>' : ''}
               </div>
               <p class="text-[11px] text-slate-400 mt-0.5">
-                שולם ע״י <strong class="text-slate-600 font-semibold">${exp.payer}</strong> • מתחלק בין ${roommates.length} שותפים • ${exp.date}
+                שולם ע״י <strong class="text-slate-600 font-semibold">${escapeHtml(exp.payer)}</strong> • מתחלק בין ${roommates.length} שותפים • ${escapeHtml(exp.date)}
               </p>
+              ${itemsHtml}
             </div>
           </div>
-          <div class="text-left">
+          <div class="text-left shrink-0">
             <span class="text-sm font-extrabold text-slate-900">₪${exp.amount.toFixed(2)}</span>
             <div class="text-[10px] text-slate-400">₪${(exp.amount / roommates.length).toFixed(2)} לשותף</div>
           </div>
@@ -1312,53 +1466,534 @@
       triggerConfetti();
     }
 
-    // OCR Modal
+    // ==================== CAMERA & OCR RECEIPT SCANNER ====================
+    let ocrCameraStream = null;
+    let ocrFacingMode = 'environment';
+    let ocrWorkerPromise = null;
+    let ocrScanSessionId = 0;
+    let ocrScannedItems = [];
+
     function openOcrModal() {
       document.getElementById('ocr-modal').classList.remove('hidden');
-      recalcOcrTotal();
+      renderPayerDropdown();
+      showOcrStep('camera');
+      startReceiptCamera();
     }
+
     function closeOcrModal() {
+      ocrScanSessionId++;
+      stopReceiptCamera();
       document.getElementById('ocr-modal').classList.add('hidden');
     }
 
-    function recalcOcrTotal() {
-      let sum = 0;
-      document.querySelectorAll('.ocr-item').forEach(checkbox => {
-        if (checkbox.checked) {
-          sum += parseFloat(checkbox.dataset.price);
-        }
+    function showOcrStep(step) {
+      ['ocr-step-camera', 'ocr-step-scanning', 'ocr-step-results'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
       });
-      document.getElementById('ocr-shared-total').textContent = `₪${sum.toFixed(2)}`;
+      document.getElementById(`ocr-step-${step}`).classList.remove('hidden');
+      lucide.createIcons();
     }
 
-    function approveOcrExpense() {
-      let sum = 0;
-      document.querySelectorAll('.ocr-item').forEach(checkbox => {
-        if (checkbox.checked) {
-          sum += parseFloat(checkbox.dataset.price);
-        }
-      });
+    async function startReceiptCamera() {
+      stopReceiptCamera();
+      const video = document.getElementById('ocr-camera-video');
+      const fallback = document.getElementById('ocr-camera-fallback');
+      const captureBtn = document.getElementById('ocr-capture-btn');
+      const switchBtn = document.getElementById('ocr-switch-cam-btn');
 
-      if (sum <= 0) {
-        alert("לא סומנו פריטים משותפים");
+      fallback.classList.add('hidden');
+      captureBtn.disabled = true;
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showCameraFallback(
+          'המצלמה אינה זמינה בדפדפן זה',
+          'גישה ישירה למצלמה דורשת חיבור מאובטח (HTTPS) או localhost. ניתן עדיין לצלם או להעלות תמונה דרך הכפתור למטה.'
+        );
         return;
       }
 
-      const currentRm = roommates.find(r => r.id === activeUser) || roommates[0];
-      expenses.unshift({
-        id: Date.now(),
-        title: 'קניות סופרמרקט (סריקת קבלה חכמה)',
-        amount: sum,
-        payer: currentRm.name,
-        category: 'סופר',
-        date: 'זה עתה',
-        isBimonthly: false
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: ocrFacingMode },
+            width: { ideal: 1280 },
+            height: { ideal: 1920 }
+          },
+          audio: false
+        });
+        ocrCameraStream = stream;
+        video.srcObject = stream;
+        await video.play();
+        captureBtn.disabled = false;
+
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const videoInputs = devices.filter(d => d.kind === 'videoinput');
+          if (videoInputs.length > 1) {
+            switchBtn.classList.remove('hidden');
+          } else {
+            switchBtn.classList.add('hidden');
+          }
+        } catch (_) {
+          switchBtn.classList.add('hidden');
+        }
+      } catch (err) {
+        const denied = err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
+        showCameraFallback(
+          denied ? 'לא ניתנה הרשאה למצלמה' : 'לא ניתן לפתוח את המצלמה',
+          denied
+            ? 'אפשר/י גישה למצלמה בהגדרות הדפדפן ולחצ/י "נסה שוב מצלמה", או העלה/י תמונת קבלה מהמכשיר.'
+            : 'לא זוהתה מצלמה פעילה. ניתן להעלות תמונת קבלה או לצלם דרך מצלמת הטלפון.'
+        );
+      }
+    }
+
+    function showCameraFallback(title, desc) {
+      document.getElementById('ocr-camera-fallback-title').textContent = title;
+      document.getElementById('ocr-camera-fallback-desc').textContent = desc;
+      document.getElementById('ocr-camera-fallback').classList.remove('hidden');
+      document.getElementById('ocr-capture-btn').disabled = true;
+      lucide.createIcons();
+    }
+
+    function stopReceiptCamera() {
+      if (ocrCameraStream) {
+        ocrCameraStream.getTracks().forEach(track => track.stop());
+        ocrCameraStream = null;
+      }
+      const video = document.getElementById('ocr-camera-video');
+      if (video) {
+        video.srcObject = null;
+      }
+    }
+
+    function switchReceiptCamera() {
+      ocrFacingMode = ocrFacingMode === 'environment' ? 'user' : 'environment';
+      startReceiptCamera();
+    }
+
+    function retakeReceiptPhoto() {
+      ocrScanSessionId++;
+      showOcrStep('camera');
+      startReceiptCamera();
+    }
+
+    function triggerReceiptFileUpload() {
+      document.getElementById('ocr-file-input').click();
+    }
+
+    function captureAndScanReceipt() {
+      const video = document.getElementById('ocr-camera-video');
+      if (!video || !video.videoWidth || !video.videoHeight) {
+        alert('המצלמה עדיין נטענת, נסה/י שוב בעוד רגע.');
+        return;
+      }
+      const canvas = document.getElementById('ocr-capture-canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      stopReceiptCamera();
+      scanReceiptSource(canvas);
+    }
+
+    function handleReceiptFileSelect(event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.getElementById('ocr-capture-canvas');
+          canvas.width = img.naturalWidth || img.width;
+          canvas.height = img.naturalHeight || img.height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          stopReceiptCamera();
+          scanReceiptSource(canvas);
+        };
+        img.onerror = () => alert('לא ניתן לטעון את התמונה שנבחרה.');
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function runDemoReceiptScan() {
+      stopReceiptCamera();
+      const canvas = document.getElementById('ocr-capture-canvas');
+      canvas.width = 760;
+      canvas.height = 980;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = '#111827';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 34px Heebo, Arial, sans-serif';
+      ctx.fillText('שופרסל שלי - הרצל ת״א', canvas.width / 2, 75);
+
+      ctx.font = '22px Heebo, Arial, sans-serif';
+      ctx.fillText('חשבונית מס / קבלה  02/12/2026', canvas.width / 2, 118);
+
+      ctx.strokeStyle = '#9ca3af';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(45, 145);
+      ctx.lineTo(canvas.width - 45, 145);
+      ctx.stroke();
+
+      const sampleLines = [
+        ['נייר טואלט לילי 32 גלילים', '24.90'],
+        ['חלב תנובה 3% קרטון x2', '13.80'],
+        ['שמן זית כתית מעולה 750 מל', '32.50'],
+        ['גבינה צהובה עמק פרוסות', '21.90'],
+        ['שישיית בירה גולדסטאר', '44.00'],
+      ];
+
+      let y = 215;
+      ctx.font = '26px Heebo, Arial, sans-serif';
+      sampleLines.forEach(([name, price]) => {
+        ctx.textAlign = 'right';
+        ctx.fillText(name, canvas.width - 55, y);
+        ctx.textAlign = 'left';
+        ctx.fillText(price, 55, y);
+        y += 68;
       });
+
+      ctx.beginPath();
+      ctx.moveTo(45, y + 10);
+      ctx.lineTo(canvas.width - 45, y + 10);
+      ctx.stroke();
+
+      ctx.font = 'bold 30px Heebo, Arial, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('סה"כ לתשלום', canvas.width - 55, y + 70);
+      ctx.textAlign = 'left';
+      ctx.fillText('137.10', 55, y + 70);
+
+      scanReceiptSource(canvas);
+    }
+
+    function preprocessReceiptCanvas(sourceCanvas) {
+      const srcW = sourceCanvas.width;
+      const srcH = sourceCanvas.height;
+      let targetW = srcW;
+      if (srcW < 900) targetW = Math.min(1400, srcW * 2);
+      if (srcW > 1600) targetW = 1600;
+      const scale = targetW / srcW;
+      const targetH = Math.round(srcH * scale);
+
+      const proc = document.createElement('canvas');
+      proc.width = targetW;
+      proc.height = targetH;
+      const ctx = proc.getContext('2d');
+      ctx.drawImage(sourceCanvas, 0, 0, targetW, targetH);
+
+      const imgData = ctx.getImageData(0, 0, targetW, targetH);
+      const data = imgData.data;
+      const contrast = 1.45;
+      for (let i = 0; i < data.length; i += 4) {
+        const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        let enhanced = (gray - 128) * contrast + 128;
+        enhanced = Math.max(0, Math.min(255, enhanced));
+        data[i] = enhanced;
+        data[i + 1] = enhanced;
+        data[i + 2] = enhanced;
+      }
+      ctx.putImageData(imgData, 0, 0);
+      return proc;
+    }
+
+    function updateOcrProgress(pct, label) {
+      const clamped = Math.max(5, Math.min(100, Math.round(pct)));
+      document.getElementById('ocr-progress-bar').style.width = `${clamped}%`;
+      document.getElementById('ocr-progress-pct').textContent = `${clamped}%`;
+      if (label) {
+        document.getElementById('ocr-progress-text').innerHTML = `
+          <i data-lucide="loader-2" class="w-4 h-4 text-brand-600 animate-spin"></i>
+          ${escapeHtml(label)}
+        `;
+        lucide.createIcons();
+      }
+    }
+
+    async function getOcrWorker(sessionId) {
+      if (!ocrWorkerPromise) {
+        if (!window.Tesseract) {
+          throw new Error('ספריית זיהוי הטקסט (Tesseract) לא נטענה. בדוק/י חיבור אינטרנט.');
+        }
+        ocrWorkerPromise = window.Tesseract.createWorker(['heb', 'eng'], 1, {
+          logger: m => {
+            if (sessionId !== ocrScanSessionId) return;
+            if (m.status === 'loading tesseract core') {
+              updateOcrProgress(10 + (m.progress || 0) * 15, 'טוען מנוע OCR...');
+            } else if (m.status === 'loading language traineddata') {
+              updateOcrProgress(25 + (m.progress || 0) * 35, 'טוען מילון עברית ואנגלית...');
+            } else if (m.status === 'initializing api') {
+              updateOcrProgress(62, 'מכין את הסורק...');
+            } else if (m.status === 'recognizing text') {
+              updateOcrProgress(65 + (m.progress || 0) * 33, 'קורא את הקבלה ומזהה פריטים...');
+            }
+          }
+        }).catch(err => {
+          ocrWorkerPromise = null;
+          throw err;
+        });
+      }
+      return ocrWorkerPromise;
+    }
+
+    async function scanReceiptSource(sourceCanvas) {
+      const sessionId = ++ocrScanSessionId;
+      const previewUrl = sourceCanvas.toDataURL('image/jpeg', 0.88);
+      document.getElementById('ocr-preview-img').src = previewUrl;
+      document.getElementById('ocr-result-thumb').src = previewUrl;
+
+      showOcrStep('scanning');
+      updateOcrProgress(8, 'מעבד את תמונת הקבלה...');
+
+      try {
+        const processedCanvas = preprocessReceiptCanvas(sourceCanvas);
+        const worker = await getOcrWorker(sessionId);
+        if (sessionId !== ocrScanSessionId) return;
+
+        updateOcrProgress(65, 'קורא את הקבלה ומזהה פריטים...');
+        const result = await worker.recognize(processedCanvas);
+        if (sessionId !== ocrScanSessionId) return;
+
+        updateOcrProgress(100, 'מסיים ניתוח פריטים...');
+        const rawText = (result && result.data && result.data.text) ? result.data.text : '';
+        const parsed = parseReceiptText(rawText);
+
+        ocrScannedItems = parsed.items;
+        document.getElementById('ocr-expense-title').value = parsed.storeTitle;
+        document.getElementById('ocr-raw-text').textContent = rawText.trim() || '(לא זוהה טקסט בתמונה)';
+        document.getElementById('ocr-split-separate').checked = false;
+
+        const warningEl = document.getElementById('ocr-warning-banner');
+        if (ocrScannedItems.length === 0) {
+          warningEl.classList.remove('hidden');
+        } else {
+          warningEl.classList.add('hidden');
+        }
+
+        renderOcrItems();
+        showOcrStep('results');
+      } catch (err) {
+        if (sessionId !== ocrScanSessionId) return;
+        console.error('OCR scan error:', err);
+        alert(`שגיאה בקריאת הקבלה: ${err.message || 'נסה/י לצלם שוב.'}`);
+        retakeReceiptPhoto();
+      }
+    }
+
+    function parseReceiptText(rawText) {
+      const lines = rawText
+        .split(/\r?\n/)
+        .map(l => l.replace(/[״"]/g, '"').replace(/[׳']/g, "'").replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+
+      const knownStores = [
+        'שופרסל', 'רמי לוי', 'יוחננוף', 'ויקטורי', 'מחסני השוק', 'חצי חינם',
+        'טיב טעם', 'אושר עד', 'סופר פארם', 'סופר-פארם', 'יינות ביתן', 'קרפור',
+        'AM:PM', 'Carrefour', 'קשת טעמים', 'איקאה', 'IKEA', 'הום סנטר', 'אייס', 'KSP'
+      ];
+
+      let storeTitle = 'קניות סופרמרקט (סריקת קבלה)';
+      for (const line of lines.slice(0, 6)) {
+        const matchedStore = knownStores.find(s => line.toLowerCase().includes(s.toLowerCase()));
+        if (matchedStore) {
+          storeTitle = `קבלה מ${matchedStore}`;
+          break;
+        }
+      }
+
+      const ignoreKeywords = [
+        'סה"כ', 'סהכ', 'סך הכל', 'לתשלום', 'סכום ביניים', 'ביניים', 'תשלום',
+        'מע"מ', 'מעמ', 'חייב מע', 'פטור מע', 'כולל מע',
+        'אשראי', 'ויזה', 'ישראכרט', 'מאסטרקארד', 'אמריקן', 'דיינרס', 'מזומן',
+        'עודף', 'שולם', 'אישור', 'מספר כרטיס', 'כרטיס',
+        'הנחה', 'הנחת', 'חיסכון', 'חסכון', 'מועדון', 'נקודות', 'יתרה', 'קופון',
+        'תאריך', 'שעה', 'קופה', 'קופאי', 'סניף', 'טלפון', 'פקס', 'ח.פ', 'ע.מ',
+        'עוסק מורשה', 'חשבונית', 'מס\' פריטים', 'סה"כ פריטים', 'ברקוד',
+        'total', 'subtotal', 'vat', 'tax', 'change', 'cash', 'visa', 'mastercard', 'discount'
+      ];
+
+      const items = [];
+      let idSeq = 1;
+
+      for (const line of lines) {
+        const lower = line.toLowerCase();
+        if (ignoreKeywords.some(kw => lower.includes(kw))) continue;
+
+        // Skip date-like or time-like lines that confuse price detection
+        const withoutDates = line.replace(/\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b/g, ' ');
+
+        // Match price at end or start of line (supports 24.90, 24,90, ₪24.90, 24.90 ש"ח, optional tax code letter)
+        const endPriceMatch = withoutDates.match(/(?:^|\s)(?:₪|ש"ח|NIS|ILS)?\s*(\d{1,4}[.,]\d{2})\s*(?:₪|ש"ח|NIS|ILS|[א-תA-Za-z])?$/);
+        const startPriceMatch = withoutDates.match(/^(?:₪|ש"ח|NIS|ILS)?\s*(\d{1,4}[.,]\d{2})\s*(?:₪|ש"ח|NIS|ILS)?(?:\s+|$)/);
+        const priceMatch = endPriceMatch || startPriceMatch;
+
+        if (!priceMatch) continue;
+
+        const price = parseFloat(priceMatch[1].replace(',', '.'));
+        if (isNaN(price) || price < 0.5 || price > 3500) continue;
+
+        let name = withoutDates.replace(priceMatch[0], ' ');
+        // Strip long barcodes and stray currency/punctuation
+        name = name
+          .replace(/\b\d{6,14}\b/g, ' ')
+          .replace(/(?:₪|ש"ח|NIS|ILS)/gi, ' ')
+          .replace(/^[\s\-*:.,]+|[\s\-*:.,]+$/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+
+        // Ensure meaningful item description (at least 2 Hebrew or Latin letters)
+        if (!/[a-zA-Z\u0590-\u05FF]{2,}/.test(name)) continue;
+
+        items.push({
+          id: idSeq++,
+          name,
+          price: Number(price.toFixed(2)),
+          checked: true
+        });
+      }
+
+      return { storeTitle, items, rawText };
+    }
+
+    function renderOcrItems() {
+      const container = document.getElementById('ocr-items-list');
+      container.innerHTML = '';
+
+      if (ocrScannedItems.length === 0) {
+        container.innerHTML = `
+          <div class="p-4 text-center text-xs text-slate-400">
+            אין פריטים כרגע. לחץ/י על "+ הוסף פריט" כדי להזין פריט מהקבלה.
+          </div>
+        `;
+        recalcOcrTotal();
+        return;
+      }
+
+      ocrScannedItems.forEach((item, idx) => {
+        const row = document.createElement('div');
+        row.className = `flex items-center gap-2 p-2 bg-white rounded-xl border border-slate-200 transition ${item.checked ? '' : 'opacity-60'}`;
+        row.innerHTML = `
+          <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleOcrItem(${idx}, this.checked)" class="w-4 h-4 text-brand-600 rounded shrink-0 cursor-pointer">
+          <input type="text" value="${escapeHtml(item.name)}" oninput="updateOcrItemName(${idx}, this.value)" placeholder="שם הפריט" class="flex-1 min-w-0 font-semibold text-slate-800 bg-transparent border-b border-transparent focus:border-brand-400 outline-none py-0.5 text-xs">
+          <div class="flex items-center gap-1 shrink-0 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
+            <span class="text-slate-400 font-bold">₪</span>
+            <input type="number" step="0.01" min="0" value="${Number(item.price).toFixed(2)}" oninput="updateOcrItemPrice(${idx}, this.value)" class="w-14 text-left font-bold text-slate-800 bg-transparent outline-none text-xs">
+          </div>
+          <button onclick="removeOcrItem(${idx})" title="הסר פריט" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg hover:bg-rose-50 transition shrink-0">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          </button>
+        `;
+        container.appendChild(row);
+      });
+
+      lucide.createIcons();
+      recalcOcrTotal();
+    }
+
+    function toggleOcrItem(idx, checked) {
+      if (!ocrScannedItems[idx]) return;
+      ocrScannedItems[idx].checked = checked;
+      renderOcrItems();
+    }
+
+    function updateOcrItemName(idx, name) {
+      if (!ocrScannedItems[idx]) return;
+      ocrScannedItems[idx].name = name;
+    }
+
+    function updateOcrItemPrice(idx, priceVal) {
+      if (!ocrScannedItems[idx]) return;
+      const parsed = parseFloat(priceVal);
+      ocrScannedItems[idx].price = isNaN(parsed) || parsed < 0 ? 0 : parsed;
+      recalcOcrTotal();
+    }
+
+    function removeOcrItem(idx) {
+      ocrScannedItems.splice(idx, 1);
+      renderOcrItems();
+    }
+
+    function addManualOcrItem() {
+      ocrScannedItems.push({
+        id: Date.now(),
+        name: 'פריט חדש מהקבלה',
+        price: 0,
+        checked: true
+      });
+      document.getElementById('ocr-warning-banner').classList.add('hidden');
+      renderOcrItems();
+    }
+
+    function recalcOcrTotal() {
+      const sum = ocrScannedItems.reduce((acc, item) => {
+        if (!item.checked) return acc;
+        const p = Number(item.price);
+        return acc + (isNaN(p) || p <= 0 ? 0 : p);
+      }, 0);
+      document.getElementById('ocr-shared-total').textContent = `₪${sum.toFixed(2)}`;
+      document.getElementById('ocr-split-label').textContent = `סך הכל משותף לדירה (מתחלק ל-${roommates.length}):`;
+    }
+
+    function approveOcrExpense() {
+      const selectedItems = ocrScannedItems
+        .filter(item => item.checked && Number(item.price) > 0 && item.name.trim())
+        .map(item => ({ name: item.name.trim(), price: Number(Number(item.price).toFixed(2)) }));
+
+      if (selectedItems.length === 0) {
+        alert('לא סומנו פריטים משותפים עם מחיר תקין.');
+        return;
+      }
+
+      const sum = selectedItems.reduce((acc, it) => acc + it.price, 0);
+      const titleInput = document.getElementById('ocr-expense-title').value.trim();
+      const category = document.getElementById('ocr-expense-category').value;
+      const payerSelect = document.getElementById('ocr-expense-payer');
+      const currentRm = roommates.find(r => r.id === activeUser) || roommates[0];
+      const payer = (payerSelect && payerSelect.value) ? payerSelect.value : currentRm.name;
+      const splitSeparate = document.getElementById('ocr-split-separate').checked;
+
+      if (splitSeparate) {
+        for (let i = selectedItems.length - 1; i >= 0; i--) {
+          const it = selectedItems[i];
+          expenses.unshift({
+            id: Date.now() + i,
+            title: it.name,
+            amount: it.price,
+            payer,
+            category,
+            date: 'זה עתה',
+            isBimonthly: false
+          });
+        }
+      } else {
+        const baseTitle = titleInput || 'קניות סופרמרקט (סריקת קבלה)';
+        expenses.unshift({
+          id: Date.now(),
+          title: `${baseTitle} (${selectedItems.length} פריטים)`,
+          amount: Number(sum.toFixed(2)),
+          payer,
+          category,
+          date: 'זה עתה',
+          isBimonthly: false,
+          items: selectedItems
+        });
+      }
 
       closeOcrModal();
       renderAll();
       triggerConfetti();
-      alert(`הקבלה נקלטה בהצלחה! ₪${sum.toFixed(2)} חולקו בין 4 השותפים.`);
+      alert(`הקבלה נקלטה בהצלחה! נוספו ${selectedItems.length} פריטים בסך ₪${sum.toFixed(2)} וחולקו בין ${roommates.length} השותפים.`);
     }
 
     // Bit Modal
