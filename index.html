@@ -115,11 +115,18 @@
         </div>
       </div>
 
-      <!-- Persona Switcher -->
-      <div class="flex items-center gap-1.5 bg-slate-100 p-1.5 rounded-xl border border-slate-200 text-xs">
-        <span class="text-slate-500 hidden sm:inline px-1">מחובר כעת:</span>
-        <div id="persona-switchers-container" class="flex items-center gap-1">
-          <!-- Populated dynamically via JS: נטלי, חלי, אניה, טל -->
+      <!-- Share Link & Persona Switcher -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="copy-share-link-btn" onclick="copyShareLink()" title="העתק קישור לאתר לשיתוף" class="flex items-center gap-1.5 bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 font-bold px-3 py-1.5 rounded-xl text-xs transition shadow-sm">
+          <i data-lucide="link" class="w-3.5 h-3.5"></i>
+          <span>העתק קישור</span>
+        </button>
+
+        <div class="flex items-center gap-1.5 bg-slate-100 p-1.5 rounded-xl border border-slate-200 text-xs">
+          <span class="text-slate-500 hidden sm:inline px-1">מחובר כעת:</span>
+          <div id="persona-switchers-container" class="flex items-center gap-1">
+            <!-- Populated dynamically via JS: נטלי, חלי, אניה, טל -->
+          </div>
         </div>
       </div>
 
@@ -2051,6 +2058,59 @@
           spread: 60,
           origin: { y: 0.8 }
         });
+      }
+    }
+
+    const EXTERNAL_SITE_URL = 'https://heligofleyzer.github.io/hatzi-hatzi/';
+    let copyShareLinkTimer = null;
+
+    async function copyShareLink() {
+      const shareUrl = (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+        ? window.location.href.split('#')[0]
+        : EXTERNAL_SITE_URL;
+
+      let copied = false;
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(shareUrl);
+          copied = true;
+        } catch (_) {
+          copied = false;
+        }
+      }
+
+      if (!copied) {
+        const ta = document.createElement('textarea');
+        ta.value = shareUrl;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          copied = document.execCommand('copy');
+        } catch (_) {
+          copied = false;
+        }
+        document.body.removeChild(ta);
+      }
+
+      const btn = document.getElementById('copy-share-link-btn');
+      if (!btn) return;
+
+      if (copied) {
+        btn.className = 'flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold px-3 py-1.5 rounded-xl text-xs transition shadow-sm';
+        btn.innerHTML = '<i data-lucide="check" class="w-3.5 h-3.5"></i><span>הקישור הועתק!</span>';
+        lucide.createIcons();
+
+        clearTimeout(copyShareLinkTimer);
+        copyShareLinkTimer = setTimeout(() => {
+          btn.className = 'flex items-center gap-1.5 bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 font-bold px-3 py-1.5 rounded-xl text-xs transition shadow-sm';
+          btn.innerHTML = '<i data-lucide="link" class="w-3.5 h-3.5"></i><span>העתק קישור</span>';
+          lucide.createIcons();
+        }, 2500);
+      } else {
+        prompt('העתיקי את הקישור לשיתוף:', shareUrl);
       }
     }
   </script>
