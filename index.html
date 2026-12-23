@@ -976,6 +976,28 @@
             בדוק עם קבלה לדוגמה
           </button>
         </div>
+
+        <details class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+          <summary class="cursor-pointer font-semibold text-slate-700 flex items-center justify-between">
+            <span>סריקה חכמה עם Groq AI (אופציונלי — מדויק בהרבה בעברית)</span>
+            <span id="groq-key-status" class="text-[10px] font-bold text-slate-400">לא מוגדר</span>
+          </summary>
+          <div class="mt-2 flex flex-col gap-2">
+            <p class="text-[10px] text-slate-500 leading-relaxed">
+              המפתח נשמר מקומית בדפדפן שלך בלבד ולא נשלח לענן. אם אין מפתח, הסורק ישתמש אוטומטית ב-Tesseract.
+            </p>
+            <div class="flex gap-2">
+              <input type="password" id="groq-api-key-input" placeholder="gsk_..." autocomplete="off"
+                class="flex-1 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500">
+              <button type="button" id="groq-save-key-btn" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs transition">
+                שמור
+              </button>
+              <button type="button" id="groq-clear-key-btn" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-600 font-semibold text-xs transition">
+                נקה
+              </button>
+            </div>
+          </div>
+        </details>
       </div>
 
       <!-- STEP 2: SCANNING / OCR PROGRESS -->
@@ -3317,6 +3339,123 @@
       return items;
     }
 
+    const GROQ_KEY_STORAGE = 'hatzi_groq_api_key';
+    const GROQ_VISION_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
+
+    function getGroqApiKey() {
+      try {
+        return (localStorage.getItem(GROQ_KEY_STORAGE) || '').trim();
+      } catch (_) {
+        return '';
+      }
+    }
+
+    function updateGroqKeyUi() {
+      const statusEl = document.getElementById('groq-key-status');
+      const inputEl = document.getElementById('groq-api-key-input');
+      const key = getGroqApiKey();
+      if (statusEl) {
+        statusEl.textContent = key ? 'פעיל ✓' : 'לא מוגדר';
+        statusEl.className = key
+          ? 'text-[10px] font-bold text-emerald-600'
+          : 'text-[10px] font-bold text-slate-400';
+      }
+      if (inputEl) inputEl.value = key;
+    }
+
+    function canvasToJpegDataUrl(sourceCanvas, maxWidth = 1400, quality = 0.85) {
+      const srcW = sourceCanvas.width || 1000;
+      const srcH = sourceCanvas.height || 1000;
+      const targetW = Math.min(srcW, maxWidth);
+      const targetH = Math.round(srcH * (targetW / srcW));
+      const tmp = document.createElement('canvas');
+      tmp.width = targetW;
+      tmp.height = targetH;
+      tmp.getContext('2d').drawImage(sourceCanvas, 0, 0, targetW, targetH);
+      return tmp.toDataURL('image/jpeg', quality);
+    }
+
+    async function scanReceiptWithGroq(sourceCanvas, apiKey, sessionId) {
+      updateOcrProgress(25, 'שולח את הקבלה לניתוח Groq AI...');
+      const dataUrl = canvasToJpegDataUrl(sourceCanvas, 1400, 0.82);
+
+      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model: GROQ_VISION_MODEL,
+          temperature: 0,
+          response_format: { type: 'json_object' },
+          messages: [
+            {
+              role: 'system',
+              content: 'You extract purchased line items from Israeli Hebrew/English receipts. Return ONLY valid JSON: {"items":[{"name":"string","price":number}]}. Ignore totals, subtotals, VAT, discounts, payment lines, barcodes, store headers, dates, and footers. Use final line-item price as a positive number.'
+            },
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: 'Extract all purchased items and their prices from this receipt as JSON.' },
+                { type: 'image_url', image_url: { url: dataUrl } }
+              ]
+            }
+          ]
+        })
+      });
+
+      if (sessionId !== ocrScanSessionId) return [];
+      if (!response.ok) {
+        const errBody = await response.text().catch(() => '');
+        throw new Error(`Groq API error (${response.status}): ${errBody.slice(0, 120)}`);
+      }
+
+      updateOcrProgress(80, 'מעבד תוצאות Groq AI...');
+      const payload = await response.json();
+      const content = payload?.choices?.[0]?.message?.content || '{}';
+      const parsed = JSON.parse(content);
+      const rawItems = Array.isArray(parsed?.items) ? parsed.items : [];
+      return rawItems
+        .map((it, idx) => ({
+          id: idx + 1,
+          name: String(it?.name || '').trim() || `מוצר ${idx + 1}`,
+          price: Number(Number(it?.price || 0).toFixed(2)),
+          checked: true
+        }))
+        .filter(it => it.price > 0 && it.price <= 100000);
+    }
+
+    (function initGroqSettingsUi() {
+      updateGroqKeyUi();
+      const saveBtn = document.getElementById('groq-save-key-btn');
+      const clearBtn = document.getElementById('groq-clear-key-btn');
+      const inputEl = document.getElementById('groq-api-key-input');
+      if (saveBtn && inputEl) {
+        saveBtn.addEventListener('click', () => {
+          const val = inputEl.value.trim();
+          if (!val) {
+            showToast('הזיני מפתח Groq API תקין.', 'error');
+            return;
+          }
+          try {
+            localStorage.setItem(GROQ_KEY_STORAGE, val);
+          } catch (_) {}
+          updateGroqKeyUi();
+          showToast('מפתח Groq נשמר מקומית במכשיר!', 'success');
+        });
+      }
+      if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+          try {
+            localStorage.removeItem(GROQ_KEY_STORAGE);
+          } catch (_) {}
+          updateGroqKeyUi();
+          showToast('מפתח Groq הוסר.', 'info');
+        });
+      }
+    })();
+
     async function scanReceiptSource(sourceCanvas) {
       const sessionId = ++ocrScanSessionId;
       document.getElementById('ocr-preview-img').src = sourceCanvas.toDataURL('image/jpeg', 0.88);
@@ -3324,25 +3463,38 @@
       updateOcrProgress(8, 'מעבד את תמונת הקבלה...');
 
       try {
-        const processedCanvas = preprocessReceiptCanvas(sourceCanvas);
-        const worker = await getOcrWorker(sessionId);
-        if (sessionId !== ocrScanSessionId) return;
-        updateOcrProgress(65, 'קורא את הקבלה ומזהה פריטים...');
         let items = [];
-        let numeric;
-        try {
-          numeric = await window.Tesseract.createWorker('eng',1);
-          items = await scanProductTable(sourceCanvas, numeric, worker);
-        } catch (error) {
-          console.warn('Table scan unavailable', error);
-        } finally {
-          if (numeric) await numeric.terminate();
+        const groqKey = getGroqApiKey();
+        if (groqKey) {
+          try {
+            items = await scanReceiptWithGroq(sourceCanvas, groqKey, sessionId);
+            if (sessionId !== ocrScanSessionId) return;
+          } catch (groqErr) {
+            console.warn('Groq scan failed, falling back to Tesseract:', groqErr);
+            showToast('סריקת Groq נכשלה, עובר אוטומטית לסורק המקומי (Tesseract)...', 'info');
+          }
         }
-        if (sessionId !== ocrScanSessionId) return;
+
         if (!items.length) {
-          await worker.setParameters({ tessedit_pageseg_mode: '6' });
-          const result = await worker.recognize(processedCanvas, {}, {text:true, blocks:true});
-          items = parseReceiptText(receiptRows(result.data)).items;
+          const processedCanvas = preprocessReceiptCanvas(sourceCanvas);
+          const worker = await getOcrWorker(sessionId);
+          if (sessionId !== ocrScanSessionId) return;
+          updateOcrProgress(65, 'קורא את הקבלה ומזהה פריטים...');
+          let numeric;
+          try {
+            numeric = await window.Tesseract.createWorker('eng',1);
+            items = await scanProductTable(sourceCanvas, numeric, worker);
+          } catch (error) {
+            console.warn('Table scan unavailable', error);
+          } finally {
+            if (numeric) await numeric.terminate();
+          }
+          if (sessionId !== ocrScanSessionId) return;
+          if (!items.length) {
+            await worker.setParameters({ tessedit_pageseg_mode: '6' });
+            const result = await worker.recognize(processedCanvas, {}, {text:true, blocks:true});
+            items = parseReceiptText(receiptRows(result.data)).items;
+          }
         }
         if (sessionId !== ocrScanSessionId) return;
         updateOcrProgress(100, 'מסיים ניתוח פריטים...');
