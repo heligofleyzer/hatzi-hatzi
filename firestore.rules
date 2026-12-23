@@ -1,0 +1,413 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model & Access Architecture (hatzi-hatzi)
+// ===============================================================
+//
+// Access Model:
+//   Shared-apartment capability model backed by Firebase Anonymous Auth.
+//   - Clients silently sign in via Firebase Anonymous Auth (`signInAnonymously`)
+//     so every request carries `request.auth != null` (blocking unauthenticated
+//     traffic and spam).
+//   - There are no individual user accounts. Knowledge of the 64-char lowercase
+//     SHA-256 hex `roomHash` (= SHA-256(roomCode + ":" + sharedPassword)) acts
+//     as the shared apartment capability secret.
+//   - Listing `/apartments` is strictly forbidden (`allow list: if false;`) to
+//     prevent apartment enumeration.
+//   - Note on PII: `roommates` documents store roommate contact fields (`email`,
+//     `phone`, `paypalUsername`) scoped strictly under `/apartments/{roomHash}`
+//     so only holders of the `roomHash` secret can read them. If the app later
+//     adopts per-user Auth accounts, migrate PII to UID-scoped documents.
+//
+// Collection: apartments
+// Document ID: {roomHash} (64 lowercase hex characters: ^[0-9a-f]{64}$)
+// Fields:
+//   - roomCode: string (required, immutable, 1-64 chars)
+//   - passcodeVerifier: string (required, immutable, 64 hex chars)
+//   - aptDetails: map (required, exact keys: name, street, city, billingCycleDay)
+//       - name: string (required, 1-100 chars)
+//       - street: string (required, 1-100 chars)
+//       - city: string (required, 1-100 chars)
+//       - billingCycleDay: int (required, 1-28)
+//   - lastUpdate: map or null (optional, keys: title, desc, ts, by)
+//       - title: string (required if map, 0-120 chars)
+//       - desc: string (required if map, 0-300 chars)
+//       - ts: number (required if map, >= 0)
+//       - by: string (optional, 0-80 chars)
+//   - updatedAt: number or timestamp (required)
+//   - createdAt: number or timestamp (required, immutable)
+//
+// Subcollection: apartments/{roomHash}/roommates
+// Document ID: {rmId} (1-80 chars, must equal `id` field)
+// Fields:
+//   - id: string (required, immutable, must equal {rmId})
+//   - name: string (required, 1-60 chars)
+//   - email: string (required, 0-120 chars, valid email if non-empty)
+//   - room: string (required, 0-60 chars)
+//   - sharePercent: number (required, 0-100)
+//   - isAway: bool (required)
+//   - paypalUsername: string (required, 0-80 chars)
+//   - phone: string (required, 0-30 chars)
+//   - updatedAt: number (required, >= 0)
+//
+// Subcollection: apartments/{roomHash}/expenses
+// Document ID: {expId} (1-80 chars, must equal `id` field)
+// Fields:
+//   - id: string (required, immutable, must equal {expId})
+//   - title: string (required, 1-160 chars)
+//   - amount: number (required, > 0 and <= 1000000)
+//   - payerId: string (required, 1-80 chars)
+//   - payerName: string (required, 1-80 chars)
+//   - category: string (required, in ['חשבונות', 'סופר', 'בית', 'אחר'])
+//   - dateISO: string (required, 0-20 chars)
+//   - isBimonthly: bool (required)
+//   - splitType: string (required, in ['equal', 'percent'])
+//   - participantIds: list or null (optional, <= 20 items, each string 1-80 chars)
+//   - items: list or null (optional, <= 100 items, each map)
+//   - archived: bool or null (optional)
+//   - cycleLabel: string or null (optional, 0-40 chars)
+//   - createdAt: number (required, immutable, >= 0)
+//   - updatedAt: number (required, >= 0)
+//
+// Subcollection: apartments/{roomHash}/transfers
+// Document ID: {trId} (1-80 chars, must equal `id` field)
+// Fields:
+//   - id: string (required, immutable, must equal {trId})
+//   - fromId: string (required, 1-80 chars, != toId)
+//   - fromName: string (required, 1-80 chars)
+//   - toId: string (required, 1-80 chars, != fromId)
+//   - toName: string (required, 1-80 chars)
+//   - amount: number (required, > 0 and <= 1000000)
+//   - method: string or null (optional, 0-40 chars)
+//   - createdAt: number (required, immutable, >= 0)
+//
+// Subcollection: apartments/{roomHash}/wishlist
+// Document ID: {itemId} (1-80 chars, must equal `id` field)
+// Fields:
+//   - id: string (required, immutable, must equal {itemId})
+//   - title: string (required, 1-160 chars)
+//   - requestedById: string (required, 1-80 chars)
+//   - requestedByName: string (required, 1-80 chars)
+//   - estimated: string (required, 0-30 chars)
+//   - createdAt: number (required, immutable, >= 0)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Verify request originates from an authenticated Firebase Auth session (Anonymous Auth)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Validate apartment capability key is a 64-char lowercase SHA-256 hex digest
+    function isValidRoomHash(roomHash) {
+      return roomHash is string && roomHash.matches('^[0-9a-f]{64}$');
+    }
+
+    // Parent apartment existence checks (prevents orphaned subcollection access)
+    function apartmentExists(roomHash) {
+      return exists(/databases/$(database)/documents/apartments/$(roomHash));
+    }
+
+    function apartmentExistsAfter(roomHash) {
+      return existsAfter(/databases/$(database)/documents/apartments/$(roomHash));
+    }
+
+    // Schema helpers
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Primitive & format validators
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidId(val) {
+      return isValidString(val, 1, 80);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidMsNumber(val) {
+      return val is number && val >= 0 && val <= 100000000000000;
+    }
+
+    function isValidTimestampOrMs(val) {
+      return isValidMsNumber(val) || val is timestamp;
+    }
+
+    function isValidAmount(val) {
+      return val is number && val > 0 && val <= 1000000;
+    }
+
+    // Validate a list of up to 20 roommate IDs
+    function isValidIdList(ids) {
+      return ids is list &&
+             ids.size() <= 20 &&
+             (ids.size() <= 0 || isValidId(ids[0])) &&
+             (ids.size() <= 1 || isValidId(ids[1])) &&
+             (ids.size() <= 2 || isValidId(ids[2])) &&
+             (ids.size() <= 3 || isValidId(ids[3])) &&
+             (ids.size() <= 4 || isValidId(ids[4])) &&
+             (ids.size() <= 5 || isValidId(ids[5])) &&
+             (ids.size() <= 6 || isValidId(ids[6])) &&
+             (ids.size() <= 7 || isValidId(ids[7])) &&
+             (ids.size() <= 8 || isValidId(ids[8])) &&
+             (ids.size() <= 9 || isValidId(ids[9])) &&
+             (ids.size() <= 10 || isValidId(ids[10])) &&
+             (ids.size() <= 11 || isValidId(ids[11])) &&
+             (ids.size() <= 12 || isValidId(ids[12])) &&
+             (ids.size() <= 13 || isValidId(ids[13])) &&
+             (ids.size() <= 14 || isValidId(ids[14])) &&
+             (ids.size() <= 15 || isValidId(ids[15])) &&
+             (ids.size() <= 16 || isValidId(ids[16])) &&
+             (ids.size() <= 17 || isValidId(ids[17])) &&
+             (ids.size() <= 18 || isValidId(ids[18])) &&
+             (ids.size() <= 19 || isValidId(ids[19]));
+    }
+
+    // Validate optional scanned receipt items list (<= 100 items)
+    function isValidExpenseItems(items) {
+      return items is list &&
+             items.size() <= 100 &&
+             (items.size() == 0 || (items[0] is map && items[0].keys().size() <= 10));
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidAptDetails(details) {
+      return details is map &&
+             details.keys().hasAll(['name', 'street', 'city', 'billingCycleDay']) &&
+             details.keys().hasOnly(['name', 'street', 'city', 'billingCycleDay']) &&
+             isValidString(details.name, 1, 100) &&
+             isValidString(details.street, 1, 100) &&
+             isValidString(details.city, 1, 100) &&
+             details.billingCycleDay is int &&
+             details.billingCycleDay >= 1 &&
+             details.billingCycleDay <= 28;
+    }
+
+    function isValidLastUpdate(lu) {
+      return lu is map &&
+             lu.keys().hasAll(['title', 'desc', 'ts']) &&
+             lu.keys().hasOnly(['title', 'desc', 'ts', 'by']) &&
+             isValidString(lu.title, 0, 120) &&
+             isValidString(lu.desc, 0, 300) &&
+             isValidMsNumber(lu.ts) &&
+             (!('by' in lu) || lu.by == null || isValidString(lu.by, 0, 80));
+    }
+
+    function isValidApartment(data) {
+      return hasRequiredFields(['roomCode', 'passcodeVerifier', 'aptDetails', 'updatedAt', 'createdAt']) &&
+             hasOnlyAllowedFields(['roomCode', 'passcodeVerifier', 'aptDetails', 'lastUpdate', 'updatedAt', 'createdAt']) &&
+             isValidString(data.roomCode, 1, 64) &&
+             data.passcodeVerifier is string &&
+             data.passcodeVerifier.matches('^[0-9a-fA-F]{64}$') &&
+             isValidAptDetails(data.aptDetails) &&
+             (!('lastUpdate' in data) || data.lastUpdate == null || isValidLastUpdate(data.lastUpdate)) &&
+             isValidTimestampOrMs(data.updatedAt) &&
+             isValidTimestampOrMs(data.createdAt);
+    }
+
+    function isValidRoommate(data, rmId) {
+      return hasRequiredFields(['id', 'name', 'email', 'room', 'sharePercent', 'isAway', 'paypalUsername', 'phone', 'updatedAt']) &&
+             hasOnlyAllowedFields(['id', 'name', 'email', 'room', 'sharePercent', 'isAway', 'paypalUsername', 'phone', 'updatedAt']) &&
+             isValidId(rmId) &&
+             data.id == rmId &&
+             isValidString(data.name, 1, 60) &&
+             data.email is string &&
+             data.email.size() <= 120 &&
+             (data.email.size() == 0 || isValidEmail(data.email)) &&
+             isValidString(data.room, 0, 60) &&
+             data.sharePercent is number &&
+             data.sharePercent >= 0 &&
+             data.sharePercent <= 100 &&
+             data.isAway is bool &&
+             isValidString(data.paypalUsername, 0, 80) &&
+             isValidString(data.phone, 0, 30) &&
+             isValidMsNumber(data.updatedAt);
+    }
+
+    function isValidExpense(data, expId) {
+      return hasRequiredFields(['id', 'title', 'amount', 'payerId', 'payerName', 'category', 'dateISO', 'isBimonthly', 'splitType', 'createdAt', 'updatedAt']) &&
+             hasOnlyAllowedFields(['id', 'title', 'amount', 'payerId', 'payerName', 'category', 'dateISO', 'isBimonthly', 'splitType', 'participantIds', 'items', 'archived', 'cycleLabel', 'createdAt', 'updatedAt']) &&
+             isValidId(expId) &&
+             data.id == expId &&
+             isValidString(data.title, 1, 160) &&
+             isValidAmount(data.amount) &&
+             isValidId(data.payerId) &&
+             isValidString(data.payerName, 1, 80) &&
+             data.category is string &&
+             data.category in ['חשבונות', 'סופר', 'בית', 'אחר'] &&
+             isValidString(data.dateISO, 0, 20) &&
+             data.isBimonthly is bool &&
+             data.splitType is string &&
+             data.splitType in ['equal', 'percent'] &&
+             (!('participantIds' in data) || data.participantIds == null || isValidIdList(data.participantIds)) &&
+             (!('items' in data) || data.items == null || isValidExpenseItems(data.items)) &&
+             (!('archived' in data) || data.archived == null || data.archived is bool) &&
+             (!('cycleLabel' in data) || data.cycleLabel == null || isValidString(data.cycleLabel, 0, 40)) &&
+             isValidMsNumber(data.createdAt) &&
+             isValidMsNumber(data.updatedAt);
+    }
+
+    function isValidTransfer(data, trId) {
+      return hasRequiredFields(['id', 'fromId', 'fromName', 'toId', 'toName', 'amount', 'createdAt']) &&
+             hasOnlyAllowedFields(['id', 'fromId', 'fromName', 'toId', 'toName', 'amount', 'method', 'createdAt']) &&
+             isValidId(trId) &&
+             data.id == trId &&
+             isValidId(data.fromId) &&
+             isValidString(data.fromName, 1, 80) &&
+             isValidId(data.toId) &&
+             isValidString(data.toName, 1, 80) &&
+             data.fromId != data.toId &&
+             isValidAmount(data.amount) &&
+             (!('method' in data) || data.method == null || isValidString(data.method, 0, 40)) &&
+             isValidMsNumber(data.createdAt);
+    }
+
+    function isValidWishlistItem(data, itemId) {
+      return hasRequiredFields(['id', 'title', 'requestedById', 'requestedByName', 'estimated', 'createdAt']) &&
+             hasOnlyAllowedFields(['id', 'title', 'requestedById', 'requestedByName', 'estimated', 'createdAt']) &&
+             isValidId(itemId) &&
+             data.id == itemId &&
+             isValidString(data.title, 1, 160) &&
+             isValidId(data.requestedById) &&
+             isValidString(data.requestedByName, 1, 80) &&
+             isValidString(data.estimated, 0, 30) &&
+             isValidMsNumber(data.createdAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /apartments/{roomHash} {
+      // Single-document lookup requires knowing the exact 64-char SHA-256 roomHash.
+      // Collection listing is explicitly denied to prevent enumerating apartments.
+      allow get: if isAuthenticated() && isValidRoomHash(roomHash);
+      allow list: if false;
+
+      allow create: if isAuthenticated() &&
+                       isValidRoomHash(roomHash) &&
+                       isValidApartment(request.resource.data);
+
+      allow update: if isAuthenticated() &&
+                       isValidRoomHash(roomHash) &&
+                       isValidApartment(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['roomCode', 'passcodeVerifier', 'createdAt']);
+
+      // Prevent deleting the root apartment document and orphaning subcollections
+      allow delete: if false;
+
+      match /roommates/{rmId} {
+        allow read: if isAuthenticated() &&
+                       isValidRoomHash(roomHash) &&
+                       apartmentExists(roomHash);
+
+        allow create: if isAuthenticated() &&
+                         isValidRoomHash(roomHash) &&
+                         apartmentExistsAfter(roomHash) &&
+                         isValidRoommate(request.resource.data, rmId);
+
+        allow update: if isAuthenticated() &&
+                         isValidRoomHash(roomHash) &&
+                         apartmentExists(roomHash) &&
+                         isValidRoommate(request.resource.data, rmId) &&
+                         areImmutableFieldsUnchanged(['id']);
+
+        allow delete: if isAuthenticated() &&
+                         isValidRoomHash(roomHash) &&
+                         apartmentExists(roomHash);
+      }
+
+      match /expenses/{expId} {
+        allow read: if isAuthenticated() &&
+                       isValidRoomHash(roomHash) &&
+                       apartmentExists(roomHash);
+
+        allow create: if isAuthenticated() &&
+                         isValidRoomHash(roomHash) &&
+                         apartmentExistsAfter(roomHash) &&
+                         isValidExpense(request.resource.data, expId);
+
+        allow update: if isAuthenticated() &&
+                         isValidRoomHash(roomHash) &&
+                         apartmentExists(roomHash) &&
+                         isValidExpense(request.resource.data, expId) &&
+                         areImmutableFieldsUnchanged(['id', 'createdAt']);
+
+        allow delete: if isAuthenticated() &&
+                         isValidRoomHash(roomHash) &&
+                         apartmentExists(roomHash);
+      }
+
+      match /transfers/{trId} {
+        allow read: if isAuthenticated() &&
+                       isValidRoomHash(roomHash) &&
+                       apartmentExists(roomHash);
+
+        allow create: if isAuthenticated() &&
+                         isValidRoomHash(roomHash) &&
+                         apartmentExistsAfter(roomHash) &&
+                         isValidTransfer(request.resource.data, trId);
+
+        allow update: if isAuthenticated() &&
+                         isValidRoomHash(roomHash) &&
+                         apartmentExists(roomHash) &&
+                         isValidTransfer(request.resource.data, trId) &&
+                         areImmutableFieldsUnchanged(['id', 'createdAt']);
+
+        allow delete: if isAuthenticated() &&
+                         isValidRoomHash(roomHash) &&
+                         apartmentExists(roomHash);
+      }
+
+      match /wishlist/{itemId} {
+        allow read: if isAuthenticated() &&
+                       isValidRoomHash(roomHash) &&
+                       apartmentExists(roomHash);
+
+        allow create: if isAuthenticated() &&
+                         isValidRoomHash(roomHash) &&
+                         apartmentExistsAfter(roomHash) &&
+                         isValidWishlistItem(request.resource.data, itemId);
+
+        allow update: if isAuthenticated() &&
+                         isValidRoomHash(roomHash) &&
+                         apartmentExists(roomHash) &&
+                         isValidWishlistItem(request.resource.data, itemId) &&
+                         areImmutableFieldsUnchanged(['id', 'createdAt']);
+
+        allow delete: if isAuthenticated() &&
+                         isValidRoomHash(roomHash) &&
+                         apartmentExists(roomHash);
+      }
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
