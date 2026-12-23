@@ -2609,7 +2609,14 @@
       }
 
       if (cloudMode && currentRoomHash) {
-        await deleteDoc(doc(fbDb, 'apartments', currentRoomHash, 'roommates', rm.id));
+        try {
+          await deleteDoc(doc(fbDb, 'apartments', currentRoomHash, 'roommates', rm.id));
+          roommates = roommates.filter(r => r.id !== rm.id);
+        } catch (err) {
+          console.error('Failed to remove roommate:', err);
+          showToast('לא ניתן היה להסיר את השותפה. בדקי חיבור לאינטרנט ונסי שוב.', 'error');
+          return;
+        }
       } else {
         roommates = roommates.filter(r => r.id !== rm.id);
       }
@@ -2843,7 +2850,13 @@
     async function deleteExpense(exp) {
       if (!confirm(`למחוק את ההוצאה "${exp.title}" (₪${Number(exp.amount).toFixed(2)})?`)) return;
       if (cloudMode && currentRoomHash) {
-        await deleteDoc(doc(fbDb, 'apartments', currentRoomHash, 'expenses', exp.id));
+        try {
+          await deleteDoc(doc(fbDb, 'apartments', currentRoomHash, 'expenses', exp.id));
+        } catch (err) {
+          console.error('Failed to delete expense:', err);
+          showToast('שגיאה במחיקת ההוצאה. בדקי חיבור לאינטרנט ונסי שוב.', 'error');
+          return;
+        }
       } else {
         expenses = expenses.filter(e => e.id !== exp.id);
         renderAll();
@@ -2873,7 +2886,13 @@
       };
 
       if (cloudMode && currentRoomHash) {
-        await setDoc(doc(fbDb, 'apartments', currentRoomHash, 'wishlist', id), itemData);
+        try {
+          await setDoc(doc(fbDb, 'apartments', currentRoomHash, 'wishlist', id), itemData);
+        } catch (err) {
+          console.error('Failed to add wishlist item:', err);
+          showToast('שגיאה בהוספת הפריט לרשימה. בדקי חיבור לאינטרנט ונסי שוב.', 'error');
+          return;
+        }
       } else {
         wishlist.unshift(itemData);
         renderAll();
@@ -2886,12 +2905,21 @@
     async function claimWishlistItem(item) {
       const defaultPrice = (item.estimated || '').replace(/[^\d.]/g, '') || '35';
       const price = prompt(`כמה עלה "${item.title}"?`, defaultPrice);
-      if (!price || isNaN(price) || parseFloat(price) <= 0) return;
+      const parsedPrice = parseFloat(price);
+      if (!price || isNaN(parsedPrice) || parsedPrice <= 0) return;
+      if (parsedPrice > 1000000) {
+        showToast('הסכום המקסימלי להוצאה הוא ₪1,000,000.', 'error');
+        return;
+      }
 
-      const amount = Number(parseFloat(price).toFixed(2));
+      const amount = Number(parsedPrice.toFixed(2));
       const activeRm = getActiveIdentityRm();
       const now = Date.now();
       const expId = `exp_${now}`;
+      const activeParticipants = roommates.filter(r => !r.isAway).map(r => r.id);
+      const participantIds = activeParticipants.length > 0
+        ? activeParticipants
+        : roommates.map(r => r.id);
       const expData = {
         id: expId,
         title: `קנייה מהרשימה: ${item.title}`.slice(0, 160),
@@ -2902,17 +2930,23 @@
         dateISO: todayISO(),
         isBimonthly: false,
         splitType: 'equal',
-        participantIds: roommates.filter(r => !r.isAway).map(r => r.id),
+        participantIds,
         items: null,
         createdAt: now,
         updatedAt: now
       };
 
       if (cloudMode && currentRoomHash) {
-        const batch = writeBatch(fbDb);
-        batch.delete(doc(fbDb, 'apartments', currentRoomHash, 'wishlist', item.id));
-        batch.set(doc(fbDb, 'apartments', currentRoomHash, 'expenses', expId), expData);
-        await batch.commit();
+        try {
+          const batch = writeBatch(fbDb);
+          batch.delete(doc(fbDb, 'apartments', currentRoomHash, 'wishlist', item.id));
+          batch.set(doc(fbDb, 'apartments', currentRoomHash, 'expenses', expId), expData);
+          await batch.commit();
+        } catch (err) {
+          console.error('Failed to claim wishlist item:', err);
+          showToast('שגיאה בסימון הפריט כנקנה. בדקי חיבור לאינטרנט ונסי שוב.', 'error');
+          return;
+        }
       } else {
         wishlist = wishlist.filter(i => i.id !== item.id);
         expenses.unshift(expData);
@@ -2926,7 +2960,13 @@
 
     async function deleteWishlistItem(item) {
       if (cloudMode && currentRoomHash) {
-        await deleteDoc(doc(fbDb, 'apartments', currentRoomHash, 'wishlist', item.id));
+        try {
+          await deleteDoc(doc(fbDb, 'apartments', currentRoomHash, 'wishlist', item.id));
+        } catch (err) {
+          console.error('Failed to delete wishlist item:', err);
+          showToast('שגיאה בהסרת הפריט מהרשימה. בדקי חיבור לאינטרנט ונסי שוב.', 'error');
+          return;
+        }
       } else {
         wishlist = wishlist.filter(i => i.id !== item.id);
         renderAll();
