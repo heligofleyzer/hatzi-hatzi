@@ -15,7 +15,7 @@
   <!-- Canvas Confetti -->
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
   <!-- Tesseract.js OCR (Hebrew + English) -->
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js"></script>
 
   <script>
     tailwind.config = {
@@ -1025,6 +1025,7 @@
           </div>
 
           <!-- Warning when OCR finds no clear item lines -->
+          <p class="text-xs text-slate-600">בדקו את מחירי המוצרים לאחר הנחות. הסכום מחושב רק מהמוצרים שסימנתם.</p>
           <div id="ocr-warning-banner" class="hidden p-3 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900 flex items-start gap-2">
             <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
             <div>
@@ -3223,6 +3224,59 @@
       return ocrWorkerPromise;
     }
 
+    // Locate two opposing columns using the unfiltered image. Keep every
+    // physical row, including repeated purchases with the same barcode.
+    function tableRows(tsv) {
+      const groups = new Map();
+      for (const line of tsv.split(/\r?\n/)) {
+        const f = line.split('\t');
+        if (f[0] !== '5') continue;
+        const key = f.slice(1,5).join('/');
+        if (!groups.has(key)) groups.set(key, []);
+        const [x,y,w,h,confidence] = f.slice(6,11).map(Number);
+        groups.get(key).push({x,y,w,h,confidence,text:(f[11] || '').trim()});
+      }
+      const rows = [];
+      for (const words of groups.values()) {
+        words.sort((a,b)=>a.x-b.x);
+        const left = words[0], right = words.at(-1);
+        const money = word => /^\d{1,4}[.,]\d{2}$/.test(word.text);
+        const price = money(left) ? left : right;
+        const code = price === left ? right : left;
+        const middle = words.slice(1,-1);
+        if (!money(price) || !/^\d{8,14}$/.test(code.text) || !middle.length ||
+            middle.some(w=>money(w) || /[-−%]/.test(w.text)) ||
+            !middle.some(w=>/\p{L}/u.test(w.text)) || price.confidence < 50) continue;
+        const x = left.x + left.w + 2, width = right.x - x - 2;
+        if (width < price.h * 2) continue;
+        rows.push({x,width,y:price.y,h:price.h,price:Number(price.text.replace(',','.')),column:price.x});
+      }
+      return rows.filter(r=>rows.some(other=>other!==r &&
+        Math.abs(r.column-other.column)<2*r.h && Math.abs(r.y-other.y)<5*r.h));
+    }
+
+    async function scanProductTable(canvas, numeric, reader) {
+      await numeric.setParameters({tessedit_pageseg_mode:'6'});
+      const {data} = await numeric.recognize(canvas,{}, {tsv:true,text:true});
+      const rows = tableRows(data.tsv || '');
+      if (!rows.length) return [];
+      const items = [];
+      await reader.setParameters({tessedit_pageseg_mode:'7'});
+      for (const r of rows) {
+        const strip = document.createElement('canvas');
+        const pad = Math.round(r.h * .27);
+        strip.width = r.width*3;
+        strip.height = (r.h+2*pad)*3;
+        strip.getContext('2d').drawImage(canvas,r.x,r.y-pad,r.width,r.h+2*pad,0,0,strip.width,strip.height);
+        const result = await reader.recognize(strip).catch(()=>null);
+        const label = (result?.data?.text || '').replace(/[^\p{L}\p{N} %'"-]/gu,' ').replace(/\s+/g,' ').trim();
+        const id = items.length+1;
+        items.push({id, name: /\p{L}{2}/u.test(label) ? label : 'מוצר '+id,
+          price:r.price, checked:true, snippet:strip.toDataURL()});
+      }
+      return items;
+    }
+
     async function scanReceiptSource(sourceCanvas) {
       const sessionId = ++ocrScanSessionId;
       document.getElementById('ocr-preview-img').src = sourceCanvas.toDataURL('image/jpeg', 0.88);
@@ -3234,12 +3288,25 @@
         const worker = await getOcrWorker(sessionId);
         if (sessionId !== ocrScanSessionId) return;
         updateOcrProgress(65, 'קורא את הקבלה ומזהה פריטים...');
-        const result = await worker.recognize(processedCanvas);
+        let items = [];
+        let numeric;
+        try {
+          numeric = await window.Tesseract.createWorker('eng',1);
+          items = await scanProductTable(sourceCanvas, numeric, worker);
+        } catch (error) {
+          console.warn('Table scan unavailable', error);
+        } finally {
+          if (numeric) await numeric.terminate();
+        }
+        if (sessionId !== ocrScanSessionId) return;
+        if (!items.length) {
+          await worker.setParameters({ tessedit_pageseg_mode: '6' });
+          const result = await worker.recognize(processedCanvas, {}, {text:true, blocks:true});
+          items = parseReceiptText(receiptRows(result.data)).items;
+        }
         if (sessionId !== ocrScanSessionId) return;
         updateOcrProgress(100, 'מסיים ניתוח פריטים...');
-
-        const rawText = (result && result.data && result.data.text) ? result.data.text : '';
-        ocrScannedItems = parseReceiptText(rawText).items;
+        ocrScannedItems = items;
         document.getElementById('ocr-warning-banner').classList.toggle('hidden', ocrScannedItems.length > 0);
         renderOcrItems();
         showOcrStep('results');
@@ -3253,10 +3320,28 @@
       }
     }
 
+    // OCR sometimes returns the prices as a separate column. Join fragments
+    // on the same baseline only, never a price from an adjacent row.
+    function receiptRows(data) {
+      const lines = data?.lines ?? data?.blocks?.flatMap(b => b.paragraphs.flatMap(p => p.lines));
+      if (!lines?.length || !lines.every(l => l.bbox && l.text)) return data?.text || '';
+      const rows = [];
+      for (const part of [...lines].sort((a,b) => a.bbox.y0 - b.bbox.y0)) {
+        const {y0,y1} = part.bbox;
+        const center = (y0+y1)/2;
+        const last = rows.at(-1);
+        if (last && Math.abs(center-last.center) < 0.45*Math.min(last.height,y1-y0)) {
+          last.parts.push(part);
+        } else rows.push({center, height:y1-y0, parts:[part]});
+      }
+      return rows.map(row => row.parts.sort((a,b) => a.bbox.x0-b.bbox.x0)
+        .map(p => p.text.trim()).join(' ')).join('\n');
+    }
+
     function parseReceiptText(rawText) {
       const lines = rawText
         .split(/\r?\n/)
-        .map(l => l.replace(/[״"]/g, '"').replace(/[׳']/g, "'").replace(/\s+/g, ' ').trim())
+        .map(l => l.replace(/[\u200e\u200f\u202a-\u202e]/g, "").replace(/[״"]/g, '"').replace(/[׳']/g, "'").replace(/\s+/g, ' ').trim())
         .filter(Boolean);
 
       // Keywords that mark summary/footer/header/payment/non-item lines
@@ -3274,61 +3359,69 @@
         'date', 'time', 'tel', 'phone', 'cashier', 'branch', 'order', 'delivery', 'thank'
       ];
 
-      // Words that start the receipt footer (stop scanning items after these)
-      const footerStopKeywords = [
-        'סה"כ לתשלום', 'סך הכל לתשלום', 'יתרה לתשלום', 'אופן תשלום', 'פרטי תשלום',
-        'סה"כ', 'סהכ', 'סך הכל', 'total due', 'grand total', 'amount due'
-      ];
-
       const items = [];
-      let idSeq = 1;
-
-      for (const rawLine of lines) {
-        const lower = rawLine.toLowerCase();
-
-        // Stop if we hit a clear receipt total/footer line (only after we already found at least 1 item)
-        if (items.length > 0 && footerStopKeywords.some(kw => lower.includes(kw))) {
-          break;
+      const cents = value => Number(value.replace(/[.,]/, ''));
+      const words = s => ' ' + s.toLowerCase().replace(/["']/g, '').replace(/[^\p{L}]+/gu, ' ').trim() + ' ';
+      const blocked = ignoreKeywords.concat([
+        'transaction','txn','trans','auth','ref','reference','approval','id','terminal','register',
+        'trace','batch','customer','store','balance','paid','payment','card','amount','rounding',
+        'points','loyalty','refund','return','savings','tip','service fee','items','barcode',
+        'taxable','taxes','gst','hst','net','gross','due','fee','fees','service','shipping',
+        'sum','subtot','tender','tendered','number','quantity','qty','price','unit','purchase',
+        'נוכחית','מתחילת','החודש','חוב','קניות','סכום','כולל','חייב','פטור','מחיר','כמות','דמי','שירות','לתשלומ','שולם','חיסכון','חסכון',
+        'מסוף','אסמכתא','פעולה','לקוח','פריטים','עיגול','ברקוד','מס','מבצע','סיכום'
+      ]).map(words).filter(w => w.trim());
+      for (const raw of lines) {
+        const line = raw.replace(/(?:₪|ש"ח|\b(?:ILS|NIS)\b)/gi, ' ')
+          .replace(/[−–]/g, '-').replace(/\s+/g, ' ').trim();
+        const label = words(line);
+        const compact = label.replace(/\s/g, '');
+        // Never read a monetary value from the summary, even as a cross-check.
+        if (/^(?:subtotal|grandtotal|total|amountdue|סהכ|סךהכל|לתשלום|סכוםביניים)/.test(compact)
+            && /\d/.test(line)) break;
+        if (/מעמ|סהכ|סךהכל|לתשלום|תשלום|הנחה|עסקה|חשבונית|קבלה|מספר|subtotal|t[o0]tal|vat|tax/i.test(compact)
+            || blocked.some(w => label.includes(w))
+            || /[@#:]|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|-\s*\d|\d\s*-$/.test(line)) continue;
+        const product = line.replace(/^\d{6,14}\s+/, '');
+        const end = product.match(/^(.+?)\s+(\d{1,4}[.,]\d{2})$/);
+        const start = product.match(/^(\d{1,4}[.,]\d{2})\s+(.+)$/);
+        if ((!end && !start) || /-\s*\d|[()]/.test(product)) {
+          continue;
         }
-
-        // Skip any non-item line (headers, totals, payment info, taxes, discounts, metadata)
-        if (ignoreKeywords.some(kw => lower.includes(kw))) continue;
-
-        // Skip negative/discount amounts (e.g., -5.00 or 5.00-)
-        if (/(?:^|\s)-\s*\d+[.,]\d{2}(?:\s|$)/.test(rawLine) || /\d+[.,]\d{2}-(?:\s|$)/.test(rawLine)) continue;
-
-        // Strip dates & times so they are never mistaken for prices
-        const withoutDates = rawLine
-          .replace(/\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b/g, ' ')
-          .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ');
-
-        // Match a strict price (XX.XX) at the end or start of the line
-        const endPrice = withoutDates.match(/(?:^|\s)(?:₪|ש"ח|NIS|ILS)?\s*(\d{1,4}[.,]\d{2})\s*(?:₪|ש"ח|NIS|ILS)?$/);
-        const startPrice = withoutDates.match(/^(?:₪|ש"ח|NIS|ILS)?\s*(\d{1,4}[.,]\d{2})\s*(?:₪|ש"ח|NIS|ILS)?(?:\s+|$)/);
-        const priceMatch = endPrice || startPrice;
-        if (!priceMatch) continue;
-
-        const price = parseFloat(priceMatch[1].replace(',', '.'));
-        if (isNaN(price) || price < 0.5 || price > 3500) continue;
-
-        // Clean item name: remove price, barcodes, quantities, currency symbols, punctuation
-        let name = withoutDates
-          .replace(priceMatch[0], ' ')
-          .replace(/\b\d{6,14}\b/g, ' ')
-          .replace(/\b\d+(?:[.,]\d+)?\s*(?:x|X|\*|יח'?|יחידות|ק"ג|קג|גרם|גר'|מ"ל|מל|ליטר|ל')\b/g, ' ')
-          .replace(/(?:₪|ש"ח|NIS|ILS)/gi, ' ')
-          .replace(/\b\d{1,4}[.,]\d{2}\b/g, ' ')
-          .replace(/^[\s\-*:.,|#]+|[\s\-*:.,|#]+$/g, '')
-          .replace(/\s+/g, ' ')
-          .trim();
-
-        // Must contain at least 2 real Hebrew/English letters and not be mostly digits/symbols
-        const letterCount = (name.match(/[a-zA-Z\u0590-\u05FF]/g) || []).length;
-        if (letterCount < 2 || name.length < 2) continue;
-
-        items.push({ id: idSeq++, name, price: Number(price.toFixed(2)), checked: true });
+        let name = end ? end[1] : start[2];
+        const price = end ? end[2] : start[1];
+        name = name.replace(/^(\d{1,3})\s*[x×*]\s+(.+?)\s+(\d{1,4}[.,]\d{2})$/i, '$2 $1 x $3');
+        name = name.replace(/^(\d{1,3})\s*[x×*]\s+(.+)$/i, '$2 $1 x');
+        let value = cents(price);
+        // Qty x unit [extended]. Keep the printed extension once when consistent.
+        const qty = name.match(/^(.*?)\s+(\d{1,3}(?:[.,]\d{1,3})?)\s*(?:kg|ק"ג)?\s*[x×*](?:\s*(\d{1,4}[.,]\d{2}))?$/i);
+        if (qty) {
+          const count = Number(qty[2].replace(',', '.'));
+          const extended = Math.round(count * 1000) * cents(qty[3] || price);
+          const expected = Math.round(extended / 1000);
+          if (qty[3] && expected !== value) {
+              continue;
+          }
+          name = qty[1];
+          value = expected;
+        }
+        if (!/\p{L}{2}/u.test(name) || /\d[.,]\d|\d{5}|(?:^|\s)\d+$|[×*]|(?:^|\s)x(?:\s|$)|\dx\b|[+-]$/i.test(name)
+            || value <= 0 || value > 350000) {
+          continue;
+        }
+        items.push({id: items.length + 1, name, price: value / 100, checked: true});
       }
       return { items };
+    }
+
+    function receiptSelection(rows) {
+      return rows.filter(row => row.checked && row.name.trim() && Number.isFinite(row.price)
+        && row.price > 0)
+        .map(row => ({ name: row.name.trim().slice(0, 80), price: Math.round(row.price * 100) / 100 }));
+    }
+
+    function receiptCents(rows) {
+      return rows.reduce((sum, row) => sum + Math.round(row.price * 100), 0);
     }
 
     function renderOcrItems() {
@@ -3358,7 +3451,7 @@
         nameInp.value = item.name;
         nameInp.placeholder = 'שם הפריט';
         nameInp.className = 'flex-1 min-w-0 font-semibold text-slate-800 bg-transparent border-b border-transparent focus:border-brand-400 outline-none py-0.5 text-xs';
-        nameInp.addEventListener('input', () => { ocrScannedItems[idx].name = nameInp.value; });
+        nameInp.addEventListener('input', () => { ocrScannedItems[idx].name = nameInp.value; recalcOcrTotal(); });
 
         const priceWrap = document.createElement('div');
         priceWrap.className = 'flex items-center gap-1 shrink-0 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1';
@@ -3371,7 +3464,7 @@
         priceInp.className = 'w-14 text-left font-bold text-slate-800 bg-transparent outline-none text-xs';
         priceInp.addEventListener('input', () => {
           const parsed = parseFloat(priceInp.value);
-          ocrScannedItems[idx].price = isNaN(parsed) || parsed < 0 ? 0 : parsed;
+          ocrScannedItems[idx].price = Number.isFinite(parsed) ? parsed : 0;
           recalcOcrTotal();
         });
         priceWrap.appendChild(priceInp);
@@ -3387,7 +3480,17 @@
         });
 
         row.appendChild(cb);
-        row.appendChild(nameInp);
+        if (item.snippet) {
+          const field = document.createElement('div');
+          field.className = 'flex-1 min-w-0';
+          const original = document.createElement('img');
+          original.src = item.snippet;
+          original.alt = 'שם המוצר בקבלה';
+          original.className = 'max-w-full max-h-8';
+          nameInp.className += ' w-full';
+          field.append(original, nameInp);
+          row.appendChild(field);
+        } else row.appendChild(nameInp);
         row.appendChild(priceWrap);
         row.appendChild(delBtn);
         container.appendChild(row);
@@ -3398,16 +3501,14 @@
     }
 
     function recalcOcrTotal() {
-      const sum = ocrScannedItems.reduce((acc, it) => (!it.checked ? acc : acc + Math.max(0, Number(it.price) || 0)), 0);
+      const sum = receiptCents(receiptSelection(ocrScannedItems)) / 100;
       document.getElementById('ocr-shared-total').textContent = `₪${sum.toFixed(2)}`;
     }
 
     async function approveOcrExpense() {
-      const selectedItems = ocrScannedItems
-        .filter(item => item.checked && Number(item.price) > 0 && item.name.trim())
-        .map(item => ({ name: item.name.trim().slice(0, 80), price: Number(Number(item.price).toFixed(2)) }));
-
-      if (selectedItems.length === 0) {
+      const selectedItems = receiptSelection(ocrScannedItems);
+      const sum = receiptCents(selectedItems) / 100;
+      if (sum <= 0) {
         showToast('לא סומנו פריטים עם מחיר תקין.', 'error');
         return;
       }
@@ -3418,7 +3519,6 @@
         return;
       }
 
-      const sum = Number(selectedItems.reduce((acc, it) => acc + it.price, 0).toFixed(2));
       const payerId = document.getElementById('ocr-expense-payer').value || (getActiveIdentityRm()?.id || '');
       const payerName = getRoommateName(payerId);
       const category = document.getElementById('ocr-expense-category').value || 'סופר';
