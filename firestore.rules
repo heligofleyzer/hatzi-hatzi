@@ -184,11 +184,36 @@ service cloud.firestore {
              (ids.size() <= 19 || isValidId(ids[19]));
     }
 
-    // Validate optional scanned receipt items list (<= 100 items)
+    function isValidExpenseItem(item) {
+      return item is map &&
+             item.keys().size() <= 10;
+    }
+
+    // Validate optional scanned receipt items list (<= 100 items).
+    // Firestore Rules has no loops, so validate the first 20 items structurally.
     function isValidExpenseItems(items) {
       return items is list &&
              items.size() <= 100 &&
-             (items.size() == 0 || (items[0] is map && items[0].keys().size() <= 10));
+             (items.size() <= 0 || isValidExpenseItem(items[0])) &&
+             (items.size() <= 1 || isValidExpenseItem(items[1])) &&
+             (items.size() <= 2 || isValidExpenseItem(items[2])) &&
+             (items.size() <= 3 || isValidExpenseItem(items[3])) &&
+             (items.size() <= 4 || isValidExpenseItem(items[4])) &&
+             (items.size() <= 5 || isValidExpenseItem(items[5])) &&
+             (items.size() <= 6 || isValidExpenseItem(items[6])) &&
+             (items.size() <= 7 || isValidExpenseItem(items[7])) &&
+             (items.size() <= 8 || isValidExpenseItem(items[8])) &&
+             (items.size() <= 9 || isValidExpenseItem(items[9])) &&
+             (items.size() <= 10 || isValidExpenseItem(items[10])) &&
+             (items.size() <= 11 || isValidExpenseItem(items[11])) &&
+             (items.size() <= 12 || isValidExpenseItem(items[12])) &&
+             (items.size() <= 13 || isValidExpenseItem(items[13])) &&
+             (items.size() <= 14 || isValidExpenseItem(items[14])) &&
+             (items.size() <= 15 || isValidExpenseItem(items[15])) &&
+             (items.size() <= 16 || isValidExpenseItem(items[16])) &&
+             (items.size() <= 17 || isValidExpenseItem(items[17])) &&
+             (items.size() <= 18 || isValidExpenseItem(items[18])) &&
+             (items.size() <= 19 || isValidExpenseItem(items[19]));
     }
 
     // ===============================================================
