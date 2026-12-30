@@ -979,7 +979,7 @@
         </div>
 
         <details id="scan-options" class="text-xs text-slate-600 leading-5"><summary class="cursor-pointer">הגדרות סריקה</summary>
-          <label class="flex gap-2 items-center font-bold"><input id="use-groq" type="checkbox" class="accent-indigo-600 w-4 h-4">סריקה עם Groq</label>
+          <label class="flex gap-2 items-center font-bold"><input id="use-groq" type="checkbox" checked class="accent-indigo-600 w-4 h-4">סריקה עם Groq</label>
           <div id="groq-settings" hidden>
             <p>כל תמונה שתבחרו במצב זה תישלח ישירות מהדפדפן ל־Groq, כולל מקטעים לבדיקה חוזרת לפי הצורך. המפתח נמחק בביטול הסימון או בסגירת הסורק. הסתירו פרטים אישיים והשתמשו בחשבון חינמי בלבד.</p>
             <label for="groq-token">מפתח אישי לסריקות חוזרות עד לסגירת הסורק</label>
@@ -3890,7 +3890,7 @@ async function scanPaper(c,numeric,reader){
      }else warnings++;
      return;
    }
-   if(/סה"כ|סהכ|לתשלום|סה״כ|מע"מ|מע״מ|מעמ|מעם|המע["״'׳]?|חייב|פטור|לפני\s*מע|כולל\s*מע|חסכת|סכום ביניים|אשראי|עודף|\b(subtotal|total|tax|vat|visa|cash|change|savings|taxable|exempt)\b/i.test(text))return;
+   if(/סה"כ|סהכ|לתשלום|סה״כ|מע"מ|מע״מ|מעמ|מעם|המע["״'׳]?|חייב|פטור|לפני\s*מע|כולל\s*מע|חסכת|סכום ביניים|כרטיס|אשראי|עודף|\b(subtotal|total|tax|vat|visa|cash|change|savings|taxable|exempt)\b/i.test(text))return;
    const name=/\p{L}{2}/u.test(text)?text.slice(0,80):'מוצר '+(items.length+1);
    if(!amount)warnings++;
    items.push({row:i,id:items.length+1,name,price:amount/100,verifyName:!!rows[i].disputed||!words.length||words.some(w=>w.confidence<65)||name.startsWith('מוצר '),checked:amount>0,snippet:strips[i]});
