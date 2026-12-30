@@ -4341,26 +4341,11 @@ async function scanPaper(c,numeric,reader){
         });
 
         row.appendChild(cb);
-        if (item.snippet) {
-          const field = document.createElement('div');
-          field.className = 'flex-1 min-w-0';
-          const original = document.createElement('img');
-          original.src = item.snippet;
-          original.alt = 'שם המוצר בקבלה';
-          original.className = 'max-w-full max-h-14';
-          nameInp.className += ' w-full';
-          field.append(original, nameInp);
-          row.appendChild(field);
-        } else row.appendChild(nameInp);
+        row.appendChild(nameInp);
         row.appendChild(priceWrap);
         row.appendChild(delBtn);
-        container.appendChild(row);assignRow(item,container);
-        if(item.verifyName || item.offer || !item.checked){
-          const info=document.createElement('div');
-          info.className='px-3 text-xs font-semibold text-indigo-800';
-          info.textContent=[item.offer,item.verifyName?'בדקו את שם המוצר מול התמונה':'',!item.checked?'לא נכלל בסכום · בדקו וסמנו לפי הצורך':''].filter(Boolean).join(' · ');
-          container.appendChild(info);
-        }
+        container.appendChild(row);
+        assignRow(item,container);
       });
 
       lucide.createIcons();
