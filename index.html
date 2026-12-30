@@ -4005,11 +4005,6 @@ async function scanPaper(c,numeric,reader){
     }
 
     async function scanReceiptSource(sourceCanvas) {
-      if(useGroq.checked && !tokenField.value.trim()){
-        tokenField.focus();
-        showToast('הזינו מפתח Groq או בטלו את הסימון לסריקה מקומית','error');
-        return;
-      }
       const sessionId = ++ocrScanSessionId;
       el('receipt-copy').closest('details').hidden=false;document.getElementById('ocr-preview-img').src = sourceCanvas.toDataURL('image/jpeg', 0.88);
       document.getElementById('receipt-copy').src=document.getElementById('ocr-preview-img').src;
