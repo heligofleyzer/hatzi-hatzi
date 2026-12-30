@@ -3248,12 +3248,18 @@ const json=(payload,status=200)=>Response.json(payload,{status,headers:{'Cache-C
 async function requestGroq({key,image,block=false},signal){
     const secret=key;
     try {
-    if(typeof secret!=='string'||!/^gsk_[A-Za-z0-9_-]{15,180}$/.test(secret))return json({},401);
     if(typeof image!=='string'||image.length>3600000||!image.startsWith('data:image/jpeg;base64,/9j/'))return json({},413);
-    const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{
-      method:'POST',signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+secret},
-      body:JSON.stringify({model:'qwen/qwen3.8-27b',reasoning_effort:'none',temperature:0,max_completion_tokens:7600,response_format:{type:'json_object'},messages:[{role:'user',content:[{type:'text',text:block===true?receiptPrompt+' This is a cropped group of purchase rows. There is no total here. Return totalAgorot 0 and keep every duplicate in order.':receiptPrompt},{type:'image_url',image_url:{url:image}}]}]})
-    }).catch(()=>null);
+    const hasClientKey = typeof secret==='string' && /^gsk_[A-Za-z0-9_-]{15,180}$/.test(secret);
+    const promptText = block===true?receiptPrompt+' This is a cropped group of purchase rows. There is no total here. Return totalAgorot 0 and keep every duplicate in order.':receiptPrompt;
+    const r = hasClientKey
+      ? await fetch('https://api.groq.com/openai/v1/chat/completions',{
+          method:'POST',signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+secret},
+          body:JSON.stringify({model:'qwen/qwen3.8-27b',reasoning_effort:'none',temperature:0,max_completion_tokens:7600,response_format:{type:'json_object'},messages:[{role:'user',content:[{type:'text',text:promptText},{type:'image_url',image_url:{url:image}}]}]})
+        }).catch(()=>null)
+      : await fetch('/api/scan',{
+          method:'POST',signal,headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({image,prompt:promptText,model:'qwen/qwen3.8-27b'})
+        }).catch(()=>null);
     if(!r)return json({code:"connection"},502);
     if(!r.ok){
       const body=await r.json().catch(()=>({}));
