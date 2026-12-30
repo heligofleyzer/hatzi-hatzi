@@ -105,7 +105,7 @@
         </div>
         <h2 class="text-xl font-extrabold text-slate-900">כניסה לדירה בחצי-חצי</h2>
         <p class="text-xs text-slate-500 leading-relaxed">
-          הכניסו את קוד הדירה ואת הסיסמה המשותפת פעם אחת בטלפון — וכל ההוצאות יסתנכרנו אוטומטית בין כולן.
+          הזינו את קוד הדירה ואת הסיסמה המשותפת כדי להתחבר.
         </p>
       </div>
 
@@ -131,16 +131,16 @@
         </button>
       </div>
 
-      <form id="auth-gate-form" class="space-y-3 text-xs">
+      <form id="auth-gate-form" autocomplete="off" class="space-y-3 text-xs">
         <div>
           <label for="gate-room-code" class="block font-semibold text-slate-700 mb-1">קוד / מזהה דירה (באנגלית/מספרים)</label>
-          <input type="text" id="gate-room-code" required placeholder="לדוגמה: herzel-42" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-brand-500 outline-none text-left" dir="ltr">
+          <input type="text" id="gate-room-code" required autocomplete="off" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-brand-500 outline-none text-left" dir="ltr">
         </div>
 
         <div>
           <label for="gate-password" class="block font-semibold text-slate-700 mb-1">סיסמת הדירה המשותפת</label>
           <div class="relative">
-            <input type="password" id="gate-password" required minlength="4" placeholder="לפחות 4 תווים" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 pl-10 focus:ring-2 focus:ring-brand-500 outline-none">
+            <input type="password" id="gate-password" required minlength="4" autocomplete="new-password" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 pl-10 focus:ring-2 focus:ring-brand-500 outline-none">
             <button type="button" id="gate-toggle-pw-btn" class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1" title="הצג/הסתר סיסמה">
               <i data-lucide="eye" class="w-4 h-4"></i>
             </button>
@@ -150,21 +150,21 @@
         <div id="gate-create-fields" class="hidden space-y-3 pt-1 border-t border-slate-100">
           <div>
             <label for="gate-apt-name" class="block font-semibold text-slate-700 mb-1">שם הדירה</label>
-            <input type="text" id="gate-apt-name" value="דירת הרצל 42" class="w-full border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-brand-500 outline-none">
+            <input type="text" id="gate-apt-name" autocomplete="off" class="w-full border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-brand-500 outline-none">
           </div>
           <div class="grid grid-cols-2 gap-2">
             <div>
               <label for="gate-apt-street" class="block font-semibold text-slate-700 mb-1">כתובת</label>
-              <input type="text" id="gate-apt-street" value="הרצל 42" class="w-full border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-brand-500 outline-none">
+              <input type="text" id="gate-apt-street" autocomplete="off" class="w-full border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-brand-500 outline-none">
             </div>
             <div>
               <label for="gate-apt-city" class="block font-semibold text-slate-700 mb-1">עיר</label>
-              <input type="text" id="gate-apt-city" value="תל אביב" class="w-full border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-brand-500 outline-none">
+              <input type="text" id="gate-apt-city" autocomplete="off" class="w-full border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-brand-500 outline-none">
             </div>
           </div>
           <div>
             <label for="gate-initial-roommates" class="block font-semibold text-slate-700 mb-1">שמות השותפות (מופרדות בפסיק)</label>
-            <input type="text" id="gate-initial-roommates" value="נטלי, חלי, אניה, טל" class="w-full border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-brand-500 outline-none">
+            <input type="text" id="gate-initial-roommates" autocomplete="off" class="w-full border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-brand-500 outline-none">
           </div>
         </div>
 
@@ -190,7 +190,7 @@
           <i data-lucide="user-check" class="w-6 h-6"></i>
         </div>
         <h3 class="text-lg font-extrabold text-slate-900">מי את בדירה?</h3>
-        <p class="text-xs text-slate-500">בחרי את שמך פעם אחת למכשיר זה — בפעמים הבאות תיכנסי אוטומטית.</p>
+        <p class="text-xs text-slate-500">בחרי את שמך לזיהוי במכשיר זה.</p>
       </div>
 
       <div id="identity-picker-list" class="grid grid-cols-1 gap-2 max-h-64 overflow-y-auto">
@@ -274,7 +274,10 @@
       </button>
     </div>
 
-    <!-- BILLING CYCLE & REMINDER NOTICE BAR -->
+    <style>
+.assign{display:flex;gap:8px;flex-wrap:wrap;padding:0 8px 8px;color:#4338ca}.assign label{cursor:pointer;display:flex;align-items:center;gap:4px;background:#eef2ff;padding:5px 9px;border-radius:12px}
+</style>
+<!-- BILLING CYCLE & REMINDER NOTICE BAR -->
     <div class="bg-indigo-50/80 border border-indigo-100 rounded-2xl p-3 px-4 flex flex-wrap items-center justify-between gap-3 text-xs text-indigo-900">
       <div class="flex items-center gap-2 flex-wrap">
         <div class="p-1.5 bg-indigo-100 text-brand-600 rounded-lg">
@@ -906,16 +909,6 @@
 
       <!-- STEP 1: CAMERA & GALLERY VIEW -->
       <div id="ocr-step-camera" class="mt-4 flex-1 flex flex-col gap-3 overflow-y-auto">
-        <div class="text-xs text-indigo-950 p-3 rounded-xl bg-indigo-50 shrink-0 leading-5">
-          <label class="flex gap-2 items-center font-bold"><input id="use-groq" type="checkbox" class="accent-indigo-600 w-4 h-4">סריקה עם Groq</label>
-          <div id="groq-settings" hidden>
-            <p>כל תמונה שתבחרו במצב זה תישלח ישירות מהדפדפן ל־Groq, כולל מקטעים לבדיקה חוזרת לפי הצורך. המפתח נמחק בביטול הסימון או בסגירת הסורק. הסתירו פרטים אישיים והשתמשו בחשבון חינמי בלבד.</p>
-            <label for="groq-token">מפתח אישי לסריקות חוזרות עד לסגירת הסורק</label>
-            <input id="groq-token" type="password" autocomplete="off" dir="ltr" spellcheck="false" class="block w-full rounded-lg p-2 border" placeholder="gsk_…">
-            <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" class="underline">יצירת מפתח ב־Groq</a>
-          </div>
-          <div id="local-note">ללא סימון, הסריקה מתבצעת במכשיר בחינם.</div>
-        </div>
         <div class="relative bg-slate-950 rounded-2xl overflow-hidden aspect-[3/4] sm:aspect-[4/3] flex items-center justify-center border border-slate-200">
           <video id="ocr-camera-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
 
@@ -980,8 +973,19 @@
           </button>
         </div>
 
+        <details id="scan-options" class="text-xs text-slate-600 leading-5"><summary class="cursor-pointer">הגדרות סריקה</summary>
+          <label class="flex gap-2 items-center font-bold"><input id="use-groq" type="checkbox" class="accent-indigo-600 w-4 h-4">סריקה עם Groq</label>
+          <div id="groq-settings" hidden>
+            <p>כל תמונה שתבחרו במצב זה תישלח ישירות מהדפדפן ל־Groq, כולל מקטעים לבדיקה חוזרת לפי הצורך. המפתח נמחק בביטול הסימון או בסגירת הסורק. הסתירו פרטים אישיים והשתמשו בחשבון חינמי בלבד.</p>
+            <label for="groq-token">מפתח אישי לסריקות חוזרות עד לסגירת הסורק</label>
+            <input id="groq-token" type="password" autocomplete="off" dir="ltr" spellcheck="false" class="block w-full rounded-lg p-2 border" placeholder="gsk_…">
+            <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" class="underline">יצירת מפתח ב־Groq</a>
+          </div>
+          <div id="local-note">ללא סימון, הסריקה מתבצעת במכשיר בחינם.</div>
+        </details>
         <div class="flex items-center justify-between text-[11px] text-slate-400 px-1">
           <span>זיהוי פריטים ומחירים בעברית ובאנגלית</span>
+          <button type="button" id="manualCart" class="text-indigo-700 font-bold">הזנת מוצרים ידנית</button>
           <button id="ocr-demo-btn" class="text-brand-600 hover:text-brand-700 font-semibold underline underline-offset-2">
             בדוק עם קבלה לדוגמה
           </button>
@@ -1048,15 +1052,15 @@
 
           <label id="cash-adjust" class="hidden text-xs font-bold text-indigo-800"><input id="cash-enabled" type="checkbox"> <span id="cash-note"></span></label>
           <p id="scan-check" class="text-xs text-amber-900" role="status"></p>
-          <!-- Dynamic parsed items list -->
+          <p class="text-xs">לחצו על החלוקה מתחת לכל מוצר כדי לבחור מי משתתפת במחיר שלו. שאר המוצרים מתחלקים לפי הבחירה הכללית.</p>
           <div id="ocr-items-list" class="border border-slate-200 rounded-2xl p-2.5 bg-slate-50 space-y-2 text-xs">
             <!-- Dynamically populated -->
           </div>
 
           <!-- Participants selector for OCR receipt -->
           <div class="p-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs space-y-1.5">
-            <span class="font-semibold text-slate-700 block">מי משתתפת בקנייה הזו?</span>
-            <div id="ocr-participants-container" class="flex flex-wrap gap-1.5"></div>
+            <span class="font-semibold text-slate-700 block">ברירת מחדל למוצרים ללא חלוקה אישית</span>
+            <p id="sharePreview" role="status" class="text-indigo-800 font-bold"></p><div id="ocr-participants-container" class="flex flex-wrap gap-1.5"></div>
           </div>
 
         </div>
@@ -1182,10 +1186,10 @@
 
   <!-- APPLICATION LOGIC IN JAVASCRIPT (MODULAR FIREBASE v11 + CLOUD REALTIME SYNC) -->
   <script type="module">
-    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js';
-    import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js';
-    import {
-      getFirestore,
+    const lucide=window.lucide||{createIcons(){}};
+    let initializeApp;
+    let getAuth, signInAnonymously, onAuthStateChanged;
+    let getFirestore,
       doc,
       collection,
       getDoc,
@@ -1193,8 +1197,7 @@
       updateDoc,
       deleteDoc,
       writeBatch,
-      onSnapshot
-    } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js';
+      onSnapshot;
 
     // =========================================================================
     // Firebase Configuration — replace empty strings with your Firebase Web App config
@@ -1211,7 +1214,7 @@
 
     const FB_LOCAL_CONFIG_KEY = 'hatzi_firebase_config_override_v1';
     const SESSION_STORAGE_KEY = 'hatzi_apartment_session_v2';
-    const LOCAL_STATE_KEY = 'hatzi_local_demo_state_v2';
+    const LOCAL_STATE_KEY = 'hatzi_plus_preview_v1';
 
     function getActiveFirebaseConfig() {
       if (HARDCODED_FIREBASE_CONFIG.projectId && HARDCODED_FIREBASE_CONFIG.apiKey) {
@@ -1471,7 +1474,20 @@
         return false;
       }
       try {
-        fbApp = initializeApp(cfg);
+        ({ initializeApp }=await import('https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js'));
+({ getAuth, signInAnonymously, onAuthStateChanged }=await import('https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js'));
+({
+      getFirestore,
+      doc,
+      collection,
+      getDoc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      writeBatch,
+      onSnapshot
+    }=await import('https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js'));
+fbApp = initializeApp(cfg);
         fbAuth = getAuth(fbApp);
         fbDb = getFirestore(fbApp);
         await ensureAnonymousAuth();
@@ -1584,7 +1600,7 @@
         const data = snap.data();
         if (data.aptDetails) {
           aptDetails = {
-            name: data.aptDetails.name || 'דירה משותפת',
+            budgets:data.aptDetails.budgets||{},name: data.aptDetails.name || 'דירה משותפת',
             street: data.aptDetails.street || '',
             city: data.aptDetails.city || '',
             billingCycleDay: Number(data.aptDetails.billingCycleDay) || 15
@@ -1650,6 +1666,17 @@
     let gateMode = 'join'; // 'join' | 'create'
 
     function setGateMode(mode) {
+      const code=document.getElementById('gate-room-code'),pw=document.getElementById('gate-password');
+      if(mode!==gateMode){
+        code.value='';
+        pw.value='';
+        pw.type='password';
+        for(const key of ['apt-name','apt-street','apt-city','initial-roommates'])document.getElementById('gate-'+key).value='';
+      }
+      code.autocomplete='off';
+      pw.autocomplete='new-password';
+      code.placeholder='';
+      pw.placeholder='';
       gateMode = mode;
       const joinBtn = document.getElementById('gate-mode-join-btn');
       const createBtn = document.getElementById('gate-mode-create-btn');
@@ -1671,15 +1698,16 @@
       }
     }
 
-    function showAuthGate(prefillRoom = '') {
+    function showAuthGate() {
       const gate = document.getElementById('auth-gate-modal');
       const roomInput = document.getElementById('gate-room-code');
       const cloudWarn = document.getElementById('gate-cloud-warning');
       const localBtn = document.getElementById('gate-local-demo-btn');
 
-      if (prefillRoom) {
-        roomInput.value = prefillRoom;
-      }
+      setGateMode('join');
+      roomInput.value='';
+      document.getElementById('gate-password').value='';
+      document.getElementById('gate-password').type='password';
       if (!cloudMode) {
         cloudWarn.classList.remove('hidden');
         localBtn.classList.remove('hidden');
@@ -1693,6 +1721,7 @@
     }
 
     function hideAuthGate() {
+      document.getElementById('gate-password').value='';
       document.getElementById('auth-gate-modal').classList.add('hidden');
     }
 
@@ -1713,7 +1742,7 @@
       }
 
       if (!cloudMode) {
-        enterLocalDemoMode();
+        errBox.textContent='אין חיבור ל־Firebase. בדקו את החיבור או בחרו במצב הדגמה.';errBox.classList.remove('hidden');
         return;
       }
 
@@ -1742,9 +1771,9 @@
             errBox.classList.remove('hidden');
             return;
           }
-          const aptName = document.getElementById('gate-apt-name').value.trim() || 'הדירה שלנו';
-          const aptStreet = document.getElementById('gate-apt-street').value.trim() || 'הרצל 42';
-          const aptCity = document.getElementById('gate-apt-city').value.trim() || 'תל אביב';
+          const aptName = document.getElementById('gate-apt-name').value.trim();
+          const aptStreet = document.getElementById('gate-apt-street').value.trim();
+          const aptCity = document.getElementById('gate-apt-city').value.trim();
           const rawNames = document.getElementById('gate-initial-roommates').value
             .split(',')
             .map(s => s.trim())
@@ -1798,10 +1827,8 @@
           await batch.commit();
         }
 
-        // Persist session for this device
         currentRoomCode = roomCode;
         currentRoomHash = roomHash;
-        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ roomCode, roomHash }));
         updateRoomUrlParam(roomCode);
         hideAuthGate();
         updateSyncStatusBadge();
@@ -1845,13 +1872,14 @@
     }
 
     function logoutFromApartment() {
+
       if (!confirm('להתנתק מהדירה במכשיר זה? (הנתונים בענן נשמרים, ובכניסה הבאה תידרש סיסמת הדירה)')) return;
       detachCloudListeners();
       localStorage.removeItem(SESSION_STORAGE_KEY);
       currentRoomHash = '';
       myIdentityId = '';
       viewingUserId = '';
-      showAuthGate(currentRoomCode === 'local-demo' ? '' : currentRoomCode);
+      showAuthGate();
     }
 
     // One-time identity picker
@@ -1915,6 +1943,60 @@
       return roommates;
     }
 
+const el=id=>document.getElementById(id);
+const money=n=>(n/100).toLocaleString('he-IL',{style:'currency',currency:'ILS'});
+function allocate(e){
+ const sums=new Map();
+ const add=(k,n)=>sums.set(k,(sums.get(k)||0)+n);
+ const amount=Math.round(e.amount*100);
+ if(e.splitType==='items'&&e.items?.length){
+   let base=0;
+   for(const it of e.items){
+     const ids=it.participantIds||[],v=Math.round(it.price*100);
+     if(!ids.length)throw Error('בחרו משתתפות לכל מוצר');
+     base+=v;
+     ids.forEach((id,i)=>add(id,Math.floor(v/ids.length)+(i<v%ids.length?1:0)));
+   }
+   // Distribute cash rounding proportionally, keeping the final sum exact.
+   let prefix=0,assigned=0;
+   for(const [id,v] of sums){prefix+=v;const next=Math.round(prefix*amount/base);sums.set(id,next-assigned);assigned=next}
+ }else{
+   const group=getExpenseParticipants(e),weights=group.map(r=>e.splitType==='percent'?+r.sharePercent||0:1);
+   if(!weights.some(Boolean))weights.fill(1);
+   const total=weights.reduce((a,b)=>a+b,0);
+   let cumulative=0,assigned=0;
+   group.forEach((r,i)=>{cumulative+=weights[i];const n=Math.round(amount*cumulative/total);add(r.id,n-assigned);assigned=n});
+ }
+ return sums;
+}
+function idsFor(item){return item.participantIds||getCheckedParticipantIds('ocr-participants-container')}
+function assignRow(item,container){
+ const area=document.createElement('details');area.className='assign';
+ const summary=document.createElement('summary');summary.style.cursor='pointer';area.append(summary);
+ const refresh=()=>{
+   const ids=idsFor(item);
+   summary.textContent=(item.participantIds?'חלוקה אישית · ':'לפי הקנייה · ')+(ids.map(id=>getRoommateName(id)).join(', ')||'בחרו משתתפת');
+   area.querySelectorAll('input').forEach(i=>i.checked=ids.includes(i.value));
+ };
+ for(const r of roommates){
+   const label=document.createElement('label'),cb=document.createElement('input');
+   cb.type='checkbox';cb.value=r.id;label.append(cb,r.name);area.append(label);
+   cb.onchange=()=>{item.participantIds=[...area.querySelectorAll('input:checked')].map(i=>i.value);refresh();recalcOcrTotal()};
+ }
+ const reset=document.createElement('button');reset.type='button';reset.textContent='חזרה לחלוקת הקנייה';
+ reset.onclick=()=>{delete item.participantIds;refresh();recalcOcrTotal()};area.append(reset);refresh();container.append(area);
+}
+function assigned(){
+ const rows=receiptSelection(ocrScannedItems);
+ const included=ocrScannedItems.filter(x=>receiptSelection([x]).length);
+ return rows.map((r,i)=>({...r,participantIds:idsFor(included[i])}));
+}
+function previewShares(){
+ const items=assigned(),amount=(receiptCents(items)+scanAdjustment(ocrScannedItems,items))/100;
+ try{el('sharePreview').textContent=items.length?[...allocate({items,amount,splitType:'items'})].map(([id,n])=>getRoommateName(id)+' '+money(n)).join(' · '):''}
+ catch{el('sharePreview').textContent='בחרו משתתפות לכל מוצר מסומן'}
+}
+el('ocr-participants-container').addEventListener('change',()=>{renderOcrItems();previewShares()});
     function calculateFinancials() {
       const byId = {};
       roommates.forEach(rm => {
@@ -1935,6 +2017,10 @@
         const participants = getExpenseParticipants(exp);
         if (participants.length === 0) return;
 
+        if(exp.splitType==='items'&&exp.items?.length){
+          for(const [id,n] of allocate(exp))if(byId[id])byId[id].share+=n/100;
+          return;
+        }
         if (exp.splitType === 'percent') {
           const totalPct = participants.reduce((acc, r) => acc + (Number(r.sharePercent) || 0), 0);
           if (totalPct > 0) {
@@ -1965,9 +2051,9 @@
       roommates.forEach(rm => {
         const rec = byId[rm.id];
         rec.net = Math.round((rec.paid - rec.share + rec.sent - rec.received) * 100) / 100;
-        if (rec.net > 0.01) {
+        if (rec.net >= 0.01) {
           creditors.push({ id: rm.id, name: rm.name, amount: rec.net });
-        } else if (rec.net < -0.01) {
+        } else if (rec.net <= -0.01) {
           debtors.push({ id: rm.id, name: rm.name, amount: -rec.net });
         }
       });
@@ -1993,8 +2079,8 @@
         }
         c.amount = Math.round((c.amount - transferAmt) * 100) / 100;
         d.amount = Math.round((d.amount - transferAmt) * 100) / 100;
-        if (c.amount <= 0.01) ci++;
-        if (d.amount <= 0.01) di++;
+        if (c.amount < 0.005) ci++;
+        if (d.amount < 0.005) di++;
       }
 
       settlements = computedSettlements;
@@ -2175,7 +2261,7 @@
 
         const itemsHtml = Array.isArray(exp.items) && exp.items.length > 0
           ? `<div class="mt-2 flex flex-wrap gap-1.5">
-              ${exp.items.map(it => `<span class="inline-flex items-center gap-1 text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-lg border border-slate-200">${escapeHtml(it.name)} <strong class="text-slate-900">₪${Number(it.price).toFixed(2)}</strong></span>`).join('')}
+              ${exp.items.map(it => `<span class="inline-flex items-center gap-1 text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-lg border border-slate-200">${escapeHtml(it.name)} ${it.participantIds?escapeHtml(it.participantIds.map(id=>getRoommateName(id)).join(", ")):""} <strong class="text-slate-900">₪${Number(it.price).toFixed(2)}</strong></span>`).join('')}
             </div>`
           : '';
 
@@ -2195,6 +2281,7 @@
               שולם ע״י <strong class="text-slate-600 font-semibold">${escapeHtml(payerDisplay)}</strong> • ${participants.length} משתתפות • ${escapeHtml(dateLabel)}
             </p>
             ${itemsHtml}
+            ${exp.splitType==='items'?'<div class="text-xs text-indigo-700 mt-2">'+[...allocate(exp)].map(([id,n])=>escapeHtml(getRoommateName(id))+' '+money(n)).join(' · ')+(exp.rounding?' · עיגול '+money(Math.round(exp.rounding*100)):'')+'</div>':''}
           </div>
         `;
 
@@ -2205,7 +2292,7 @@
         priceCol.className = 'text-left';
         priceCol.innerHTML = `
           <span class="text-sm font-extrabold text-slate-900">₪${Number(exp.amount).toFixed(2)}</span>
-          <div class="text-[10px] text-slate-400">${exp.splitType === 'percent' ? 'לפי אחוזים' : `₪${perPerson.toFixed(2)} לשותפה`}</div>
+          <div class="text-[10px] text-slate-400">${exp.splitType==='items'?'לפי מוצרים':exp.splitType === 'percent' ? 'לפי אחוזים' : `₪${perPerson.toFixed(2)} לשותפה`}</div>
         `;
 
         const actionsCol = document.createElement('div');
@@ -2618,6 +2705,7 @@
         showToast('חייבת להישאר לפחות שותפה אחת בדירה.', 'error');
         return;
       }
+      if(expenses.some(e=>e.splitType==='items'&&e.participantIds?.includes(rm.id)))return showToast('יש להסדיר קניות המחולקות לפי מוצרים לפני הסרת שותפה','error');
       if (!confirm(`שלום ${rm.name},\nהאם את בטוחה שברצונך לעזוב את הדירה ולהסיר את שמך?\n(אחוזי השותפות האחרות יישמרו כפי שהן)`)) {
         return;
       }
@@ -2779,6 +2867,17 @@
     function openEditExpenseModal(expId) {
       const exp = expenses.find(e => e.id === expId);
       if (!exp) return;
+      if(exp.splitType==='items'){
+        ocrScannedItems=exp.items.map((r,i)=>({...r,id:i+1,checked:true}));
+        ocrScannedItems.printed=Math.round(exp.amount*100);
+        resetGroq();renderPayerDropdown();renderParticipantsCheckboxes('ocr-participants-container',exp.participantIds);
+        document.getElementById('ocr-modal').classList.remove('hidden');
+        el('ocr-expense-payer').value=exp.payerId;el('ocr-expense-category').value=exp.category;
+        el('cash-enabled').checked=!!exp.rounding;el('receipt-copy').closest('details').hidden=true;
+        el('ocr-warning-banner').classList.add('hidden');
+        el('scan-engine').textContent='עריכת חלוקת מוצרים';
+        editingReceipt=exp;el('ocr-rescan-btn').hidden=true;el('groq-again').hidden=true;renderOcrItems();showOcrStep('results');return;
+      }
       editingExpenseId = expId;
       document.getElementById('exp-modal-title').textContent = 'עריכת הוצאה';
       document.getElementById('exp-title').value = exp.title || '';
@@ -3158,6 +3257,7 @@ async function requestGroq({key,image,block=false},signal){
     if(location.protocol==='file:'){useGroq.disabled=true;useGroq.closest('label').hidden=true;document.getElementById('local-note').textContent='סריקה מקומית במכשיר';}
     const tokenField=document.getElementById('groq-token');
     function resetGroq(){
+      document.getElementById('scan-options').open=false;
       tokenField.value='';
       useGroq.checked=false;
       document.getElementById('groq-settings').hidden=true;
@@ -3172,13 +3272,16 @@ async function requestGroq({key,image,block=false},signal){
     groqAgain.hidden=useGroq.disabled;
     groqAgain.onclick=()=>{
       if(useGroq.disabled) return;
+      document.getElementById('scan-options').open=true;
       useGroq.checked=true;
       useGroq.onchange();
       document.getElementById('ocr-rescan-btn').click();
       if(!tokenField.value) tokenField.focus();
     };
 
+    let editingReceipt=null;
     function openOcrModal() {
+      editingReceipt=null;el('ocr-rescan-btn').hidden=false;el('groq-again').hidden=useGroq.disabled;el('receipt-copy').closest('details').hidden=false;
       resetGroq();
 
       document.getElementById('ocr-modal').classList.remove('hidden');
@@ -3189,6 +3292,7 @@ async function requestGroq({key,image,block=false},signal){
     }
 
     function closeOcrModal() {
+      editingReceipt=null;
       resetGroq();
       ocrScanSessionId++;
       stopReceiptCamera();
@@ -3483,6 +3587,61 @@ async function requestGroq({key,image,block=false},signal){
       }
       return items;
     }
+
+// Recover columns by physical position, even when the unit price touches the description.
+async function scanColumns(c,numeric,reader){
+ await numeric.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''});
+ const {data}=await numeric.recognize(c,{}, {tsv:true,text:true});
+ const lines=new Map();
+ for(const raw of data.tsv.split('\n')){
+   const f=raw.split('\t');
+   if(f[0]!=='5'||!f[11])continue;
+   const id=f.slice(1,5).join('/');
+   if(!lines.has(id))lines.set(id,[]);
+   lines.get(id).push({x:+f[6],y:+f[7],w:+f[8],h:+f[9],t:f[11]});
+ }
+ const money=t=>Math.round(Number(t.replace(',','.'))*100);
+ const groups=[...lines.values()].map(r=>r.sort((a,b)=>a.x-b.x));
+ const candidates=[];
+ for(const [index,r] of groups.entries()){
+   for(let i=0;i<=r.length-3;i++){
+     const [a,q,b]=r.slice(i,i+3);
+     const m=b.t.match(/^(\d{1,5}[.,]\d{2})/);
+     if(!m||!/^\d{1,5}[.,]\d{2}$/.test(a.t)||!/^\d{1,3}(?:[.,]\d{1,3})?$/.test(q.t))continue;
+     const first=money(a.t),last=money(m[1]),qty=Number(q.t.replace(',','.'));
+     if(!first||!last||!qty||r.some(w=>/%|^-|tax|total|מע"מ|הנחה/i.test(w.t)))continue;
+     const left=Math.round(last*qty)===first,right=Math.round(first*qty)===last;
+     if(!left&&!right)continue;
+     const before=r.slice(0,i).filter(w=>w.w>5),after=r.slice(i+3).filter(w=>w.x-b.x<c.width*.45);
+     if(!before.length&&!after.length&&b.t===m[1])continue;
+     const start=before.length&&!after.length?before[0].x:b.x+Math.round(a.w*m[1].length/a.t.length);
+     const end=before.length&&!after.length?a.x-2:Math.min(c.width,Math.max(b.x+b.w,...after.map(w=>w.x+w.w)));
+     if(end-start<a.h)continue;
+     candidates.push({index,x:a.x,y:a.y,h:a.h,start,end,top:Math.min(b.y,...after.map(w=>w.y),...before.map(w=>w.y)),price:left?first:last,unit:left?last:first,qty});
+     break;
+   }
+ }
+ if(!candidates.length)return [];
+ const anchor=candidates[0],rows=candidates.filter(r=>Math.abs(r.x-anchor.x)<Math.max(3*r.h,c.width*.035));
+ const sum=rows.reduce((n,r)=>n+r.price,0);
+ const total=groups.slice(rows.at(-1).index+1,rows.at(-1).index+5).flat().find(w=>Math.abs(w.x-anchor.x)<anchor.h*3&&/^\d+[.,]\d{2}$/.test(w.t)&&money(w.t)===sum);
+ if(!total&&rows.length<2)return [];
+ const out=[];
+ await reader.setParameters({tessedit_pageseg_mode:'7'});
+ for(const row of rows){
+   const strip=document.createElement('canvas'),h=Math.max(row.h,row.y+row.h-row.top);
+   strip.width=(row.end-row.start+12)*3;strip.height=(h+8)*3;
+   const ctx=strip.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,strip.width,strip.height);
+   ctx.drawImage(c,row.start,row.top-3,row.end-row.start,h+6,18,3,strip.width-36,strip.height-6);
+   const label=await reader.recognize(strip).then(r=>r.data).catch(()=>({}));
+   const name=(label.text||'').replace(/\d{6,}|[<>]/g,'').trim().slice(0,80);
+   const ok=/\p{L}{2}/u.test(name);
+   out.push({id:out.length+1,name:ok?name:'מוצר '+(out.length+1),price:row.price/100,checked:!!total,verifyName:!ok||!(label.confidence>=75),snippet:strip.toDataURL(),offer:row.qty===1?'':row.qty+' × ₪'+(row.unit/100).toFixed(2)});
+ }
+ out.printed=total?sum:0;
+ out.note='זוהו '+out.length+' שורות לפי מחיר וכמות. '+(total?'המחירים תואמים לסכום בקבלה. בדקו את שמות המוצרים.':'בדקו וסמנו את הפריטים מול הקבלה.');
+ return out;
+}
 
 function locatePaper(c){
  const w=c.width,h=c.height;
@@ -3833,7 +3992,7 @@ async function scanPaper(c,numeric,reader){
         return;
       }
       const sessionId = ++ocrScanSessionId;
-      document.getElementById('ocr-preview-img').src = sourceCanvas.toDataURL('image/jpeg', 0.88);
+      el('receipt-copy').closest('details').hidden=false;document.getElementById('ocr-preview-img').src = sourceCanvas.toDataURL('image/jpeg', 0.88);
       document.getElementById('receipt-copy').src=document.getElementById('ocr-preview-img').src;
       showOcrStep('scanning');
       updateOcrProgress(8, 'מעבד את תמונת הקבלה...');
@@ -3923,6 +4082,10 @@ async function scanPaper(c,numeric,reader){
             numeric = await window.Tesseract.createWorker('eng',1);
             updateOcrProgress(68,'מזהה את עמודות הקבלה ובודק את המחירים…');
             items = await scanPaper(sourceCanvas,numeric,worker).catch(()=>[]);
+            if(!items.printed || receiptCents(items)+(items.rounding||0)!==items.printed){
+              const table=await scanColumns(sourceCanvas,numeric,worker).catch(()=>[]);
+              if(table.printed||(!items.length&&table.length))items=table;
+            }
             if(items.length){
               status.textContent=(fallback?fallback+' · ':'')+items.note;
             }else{
@@ -4067,6 +4230,19 @@ async function scanPaper(c,numeric,reader){
             || blocked.some(w => label.includes(w))
             || /[@#:]|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|-\s*\d|\d\s*-$/.test(line)) continue;
         const product = line.replace(/^\d{6,14}\s+/, '');
+        const cleanRow=product.replace(/\s+\d{7,14}$/,'');
+        const cols=cleanRow.match(/^(.+?)\s+(\d+[.,]\d{2})\s+(\d+(?:[.,]\d{1,3})?)\s+(\d+[.,]\d{2})$/);
+        const rev=cleanRow.match(/^(\d+[.,]\d{2})\s+(\d+(?:[.,]\d{1,3})?)\s+(\d+[.,]\d{2})\s*(.+)$/);
+        if(cols||rev){
+          const [title,u,q,t]=cols?cols.slice(1):rev.slice(1).reverse();
+          const quantity=Number(q.replace(',','.')),net=cents(t);
+          if(/\p{L}{2}/u.test(title)&&net>0&&quantity>0){
+            const valid=Math.round(quantity*cents(u))===net;
+            items.push({id:items.length+1,name:title.trim(),price:net/100,checked:valid});
+            canDiscount=valid;
+          }
+          continue;
+        }
         const end = product.match(/^(.+?)\s+(\d{1,4}[.,]\d{2})$/);
         const start = product.match(/^(\d{1,4}[.,]\d{2})\s+(.+)$/);
         if ((!end && !start) || /-\s*\d|[()]/.test(product)) {
@@ -4178,7 +4354,7 @@ async function scanPaper(c,numeric,reader){
         } else row.appendChild(nameInp);
         row.appendChild(priceWrap);
         row.appendChild(delBtn);
-        container.appendChild(row);
+        container.appendChild(row);assignRow(item,container);
         if(item.verifyName || item.offer || !item.checked){
           const info=document.createElement('div');
           info.className='px-3 text-xs font-semibold text-indigo-800';
@@ -4250,7 +4426,7 @@ async function scanPaper(c,numeric,reader){
     function scanAdjustment(rows,selected){
       return document.getElementById('cash-enabled').checked?cashDelta(rows,selected):0;
     }
-    function recalcOcrTotal() {
+    function recalcOcrTotal() {previewShares();
       const rows=ocrScannedItems,selected=receiptSelection(rows);
       const raw=receiptCents(selected),delta=cashDelta(rows,selected);
       document.getElementById('cash-adjust')?.classList?.toggle('hidden',!delta);
@@ -4262,18 +4438,20 @@ async function scanPaper(c,numeric,reader){
     }
 
     async function approveOcrExpense() {
-      const selectedItems = receiptSelection(ocrScannedItems);
+      const selectedItems = assigned();
+      if(ocrScannedItems.some(r=>r.checked&&(!r.name.trim()||!(r.price>0))))return showToast('מלאו שם ומחיר לכל שורה מסומנת','error');
       const adjustment=scanAdjustment(ocrScannedItems,selectedItems);
       const sum=(receiptCents(selectedItems)+adjustment)/100;
       const signature=selectedItems.map(p=>Math.round(p.price*100)).sort((a,b)=>a-b).join(',');
-      if(selectedItems.length>=2&&expenses.some(e=>e.dateISO===todayISO()&&e.items?.map(p=>Math.round(p.price*100)).sort((a,b)=>a-b).join(',')===signature)
+      if(!editingReceipt&&selectedItems.length>=2&&expenses.some(e=>e.dateISO===todayISO()&&e.items?.map(p=>Math.round(p.price*100)).sort((a,b)=>a-b).join(',')===signature)
         && !confirm('כבר נשמרה היום קנייה עם אותם מחירים. לשמור שוב?'))return;
       if (sum <= 0) {
         showToast('לא סומנו פריטים עם מחיר תקין.', 'error');
         return;
       }
 
-      const participantIds = getCheckedParticipantIds('ocr-participants-container');
+      const participantIds=[...new Set(selectedItems.flatMap(r=>r.participantIds))];
+      if(selectedItems.some(r=>!r.participantIds.length||r.participantIds.some(id=>!roommates.some(p=>p.id===id))))return showToast('בחרו משתתפות לכל מוצר מסומן','error');
       if (participantIds.length === 0) {
         showToast('יש לבחור לפחות משתתפת אחת בקנייה.', 'error');
         return;
@@ -4283,7 +4461,7 @@ async function scanPaper(c,numeric,reader){
       const payerName = getRoommateName(payerId);
       const category = document.getElementById('ocr-expense-category').value || 'סופר';
       const now = Date.now();
-      const expId = `exp_${now}`;
+      const expId = editingReceipt?.id||`exp_${now}`;
 
       const expData = {
         id: expId,
@@ -4292,20 +4470,20 @@ async function scanPaper(c,numeric,reader){
         payerId,
         payerName,
         category,
-        dateISO: todayISO(),
+        dateISO: editingReceipt?.dateISO||todayISO(),
         isBimonthly: false,
-        splitType: 'equal',
+        splitType: 'items',
         participantIds,
         items: selectedItems,
         rounding:adjustment/100,
-        createdAt: now,
+        createdAt: editingReceipt?.createdAt||now,
         updatedAt: now
       };
 
       if (cloudMode && currentRoomHash) {
         await setDoc(doc(fbDb, 'apartments', currentRoomHash, 'expenses', expId), expData);
       } else {
-        expenses.unshift(expData);
+        if(editingReceipt)expenses=expenses.map(e=>e.id===expId?expData:e);else expenses.unshift(expData);
         renderAll();
       }
 
@@ -4562,38 +4740,13 @@ async function scanPaper(c,numeric,reader){
     // =========================================================================
     document.addEventListener('DOMContentLoaded', async () => {
       bindStaticEvents();
+      el('manualCart').onclick=()=>{
+        stopReceiptCamera();ocrScannedItems=[{name:'',price:0,checked:true,id:1}];el('cash-enabled').checked=false;el('receipt-copy').closest('details').hidden=true;el('scan-engine').textContent='הזנה ידנית';el('ocr-warning-banner').classList.add('hidden');renderOcrItems();showOcrStep('results');
+      };
       lucide.createIcons();
 
-      const params = new URLSearchParams(window.location.search);
-      const urlRoom = normalizeRoomCode(params.get('room') || '');
-      const hasCloud = await initFirebaseIfConfigured();
-
-      if (hasCloud) {
-        let savedSession = null;
-        try {
-          const raw = localStorage.getItem(SESSION_STORAGE_KEY);
-          if (raw) savedSession = JSON.parse(raw);
-        } catch (_) {}
-
-        if (savedSession && savedSession.roomHash && (!urlRoom || savedSession.roomCode === urlRoom)) {
-          try {
-            const snap = await getDoc(doc(fbDb, 'apartments', savedSession.roomHash));
-            if (snap.exists()) {
-              currentRoomCode = savedSession.roomCode;
-              currentRoomHash = savedSession.roomHash;
-              updateSyncStatusBadge();
-              attachCloudListeners(currentRoomHash);
-              return;
-            }
-          } catch (err) {
-            console.warn('Could not restore saved room session:', err);
-          }
-        }
-        showAuthGate(urlRoom);
-      } else {
-        // Without Firebase config hardcoded yet, open local demo mode smoothly with banner
-        enterLocalDemoMode();
-      }
+      await initFirebaseIfConfigured();
+      showAuthGate();
     });
   </script>
 </body>
