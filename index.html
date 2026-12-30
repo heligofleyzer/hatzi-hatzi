@@ -3258,7 +3258,7 @@ async function requestGroq({key,image,block=false},signal){
         }).catch(()=>null)
       : await fetch('/api/scan',{
           method:'POST',signal,headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({image,prompt:promptText,model:'qwen/qwen3.8-27b'})
+          body:JSON.stringify({image,prompt:promptText,model:'meta-llama/llama-4-scout-17b-16e-instruct'})
         }).catch(()=>null);
     if(!r)return json({code:"connection"},502);
     if(!r.ok){

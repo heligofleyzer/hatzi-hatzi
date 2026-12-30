@@ -26,7 +26,7 @@ export default async function handler(req, res) {
         'Authorization': `Bearer ${apiKey}`
       },
       body: JSON.stringify({
-        model: typeof model === 'string' && model ? model : 'qwen/qwen3.8-27b',
+        model: 'meta-llama/llama-4-scout-17b-16e-instruct',
         temperature: 0,
         max_completion_tokens: 7600,
         response_format: { type: 'json_object' },
