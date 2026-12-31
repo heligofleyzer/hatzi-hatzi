@@ -1090,7 +1090,7 @@
           </div>
 
           <div class="flex justify-between items-center px-1">
-            <span class="text-xs font-bold text-slate-700">סה״כ עלות הקניות:</span>
+            <span id="scan-total-label" class="text-xs font-bold text-slate-700">סה״כ עלות הקניות:</span>
             <span id="ocr-shared-total" class="text-xl font-extrabold text-brand-600">₪0.00</span>
           </div>
 
@@ -3261,7 +3261,11 @@ async function requestGroq({image},signal){
   const token=await user.getIdToken();
   if(room!==currentRoomHash)return json({},403);
   const r=await fetch('https://hatzi-scanner.vercel.app/api/scan',{method:'POST',signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({image,room})});
-  if(!r.ok)return json({},r.status);
+  if(!r.ok){
+    const err=await r.json().catch(()=>null);
+    const codes=['login','room','quota','google_auth','settings','credentials','account','billing','vision_disabled','firestore_access','firestore','firebase','vision','groq','size'];
+    return json(codes.includes(err?.code)?{code:err.code}:{},r.status);
+  }
   const data=await r.json();
   if(room!==currentRoomHash)return json({},403);
   return json({...clean(data),remaining:data.remaining});
@@ -4088,7 +4092,14 @@ async function scanPaper(c,numeric,reader){
           }catch(e){
             if(sessionId!==ocrScanSessionId)return;
             const code=controller.signal.aborted?'timeout':e instanceof TypeError?'network':e instanceof SyntaxError?'format':e.message;
-            const why={'500':'תקלה בהפעלת שרת הסריקה','401':'נדרשת כניסה לדירה באתר המאובטח','403':'אין הרשאה','429':'מכסת הענן נוצלה או שהשירות מגביל בקשות','413':'התמונה גדולה מדי','422':'התשובה לא כללה מוצרים ברורים','400':'Groq דחה את פורמט הבקשה','404':'שירות הסריקה או המודל לא נמצא','502':'תקלה בשירות Groq','503':'שירות Groq עמוס',timeout:'הזמן שהוקצב לסריקה הסתיים',network:'לא נוצר חיבור לשרת',format:'התקבלה תשובה לא תקינה',mismatch:'התוצאה אינה תואמת לשורות בקבלה',model:'המודל לא זמין בחשבון',connection:'השרת לא הצליח להתחבר ל־Groq'};
+            const why={
+              login:'יש להתחבר מחדש לדירה',room:'לא נמצאה הדירה בשרת',quota:'מכסת הענן נוצלה או שהשירות מגביל בקשות',
+              settings:'חסרות הגדרות בשרת',account:'חשבון השירות אינו החשבון של הסורק',credentials:'קובץ חשבון השירות בשרת לא נקרא',
+              google_auth:'האימות מול Google נכשל',billing:'החיוב עבור Google Vision אינו פעיל',vision_disabled:'Google Vision לא הופעל בפרויקט',
+              firebase:'החיבור ל־Firebase נכשל',firestore_access:'לחשבון השירות חסרה הרשאה למסד הנתונים',
+              firestore:'בדיקת הדירה ומכסת הסריקה ב־Firestore נכשלה',vision:'Google Vision לא הצליח לקרוא את התמונה',
+              groq:'הטקסט נקרא אך ניתוח המוצרים ב־Groq נכשל',size:'התמונה גדולה מדי',
+              '500':'תקלה בהפעלת שרת הסריקה','401':'נדרשת כניסה לדירה באתר המאובטח','403':'אין הרשאה','429':'מכסת הענן נוצלה או שהשירות מגביל בקשות','413':'התמונה גדולה מדי','422':'התשובה לא כללה מוצרים ברורים','400':'Groq דחה את פורמט הבקשה','404':'שירות הסריקה או המודל לא נמצא','502':'תקלה בשירות סריקה חיצוני','503':'שירות הענן לא זמין',timeout:'הזמן שהוקצב לסריקה הסתיים',network:'לא נוצר חיבור לשרת',format:'התקבלה תשובה לא תקינה',mismatch:'התוצאה אינה תואמת לשורות בקבלה',model:'המודל לא זמין בחשבון',connection:'השרת לא הצליח להתחבר ל־Groq'};
             fallback=(why[code]||'תקלה בסריקה')+' (ענן '+(why[code]?code:'error')+')';
             status.textContent=fallback+' · מעבר לסריקה במכשיר';
           }finally{clearTimeout(timer)}
@@ -4126,9 +4137,15 @@ async function scanPaper(c,numeric,reader){
             numeric = await window.Tesseract.createWorker('eng',1);
             updateOcrProgress(68,'מזהה את עמודות הקבלה ובודק את המחירים…');
             items = await scanPaper(sourceCanvas,numeric,worker).catch(()=>[]);
-            if(!items.printed || receiptCents(items)+(items.rounding||0)!==items.printed){
+            const matched=rows=>rows.length&&rows.printed&&rows.every(r=>r.checked&&r.price>0)&&receiptCents(rows)+(rows.rounding||0)===rows.printed;
+            if(!matched(items)&&sessionId===ocrScanSessionId){
+              updateOcrProgress(72,'בודק את עמודת המחירים שוב בניגודיות שונה…');
+              const retry=await scanPaper(processedCanvas,numeric,worker).catch(()=>[]);
+              if(matched(retry)||(!items.length&&retry.length))items=retry;
+            }
+            if(!matched(items)){
               const table=await scanColumns(sourceCanvas,numeric,worker).catch(()=>[]);
-              if(table.printed||(!items.length&&table.length))items=table;
+              if(matched(table)||(!items.length&&table.length))items=table;
             }
             if(items.length){
               status.textContent=(fallback?fallback+' · ':'')+items.note;
@@ -4167,6 +4184,7 @@ async function scanPaper(c,numeric,reader){
         }
         if(Number.isInteger(remaining))status.textContent+=' · נותרו עד '+remaining+' ניסיונות ענן היום';
         updateOcrProgress(100, 'מסיים ניתוח פריטים...');
+        items.scanned=true;
         ocrScannedItems = items;
         document.getElementById('cash-enabled').checked=!!(items.cash||items.rounding);
         document.getElementById('ocr-warning-banner').classList.toggle('hidden', ocrScannedItems.length > 0);
@@ -4175,7 +4193,7 @@ async function scanPaper(c,numeric,reader){
         showOcrStep('results');
       } catch (err) {
         if(sessionId===ocrScanSessionId&&backup?.length){
-          ocrScannedItems=backup;
+          backup.scanned=true;ocrScannedItems=backup;
           document.getElementById('cash-enabled').checked=!!backup.cash;
           document.getElementById('scan-engine').textContent='הבדיקה המקומית לא הושלמה. בדקו את תוצאות Groq.';
           renderOcrItems();showOcrStep('results');return;
@@ -4499,8 +4517,10 @@ async function scanPaper(c,numeric,reader){
       document.getElementById('cash-adjust')?.classList?.toggle('hidden',!delta);
       if(delta)document.getElementById('cash-note').textContent='שולם במזומן · מוצרים ₪'+(raw/100).toFixed(2)+' · עיגול '+(delta>0?'+':'')+(delta/100).toFixed(2)+' ₪';
       const sum = (raw+scanAdjustment(rows,selected))/100;
+      const label=document.getElementById('scan-total-label');
+      if(label)label.textContent=rows.scanned&&Math.round(sum*100)!==rows.printed?'סכום מסומן בלבד · לבדיקה':'סה״כ עלות הקניות:';
       const check=document.getElementById('scan-check');
-      if(check)check.textContent=rows.printed?'לתשלום בקבלה ₪'+(rows.printed/100).toFixed(2)+' · '+((Math.round(sum*100)===rows.printed||raw===rows.printed)?'הסכום תואם':'בדקו את ההפרש ואת הפריטים שסומנו'):'';
+      if(check)check.textContent=rows.printed?'לתשלום בקבלה ₪'+(rows.printed/100).toFixed(2)+' · '+((Math.round(sum*100)===rows.printed)?'הסכום תואם':'בדקו את ההפרש ואת הפריטים שסומנו'):(rows.scanned?'לא זוהה סכום לתשלום. ייתכן שחסרות שורות.':'');
       document.getElementById('ocr-shared-total').textContent = `₪${sum.toFixed(2)}`;
     }
 
@@ -4509,6 +4529,8 @@ async function scanPaper(c,numeric,reader){
       if(ocrScannedItems.some(r=>r.checked&&(!r.name.trim()||!(r.price>0))))return showToast('מלאו שם ומחיר לכל שורה מסומנת','error');
       const adjustment=scanAdjustment(ocrScannedItems,selectedItems);
       const sum=(receiptCents(selectedItems)+adjustment)/100;
+      if(sum>0&&ocrScannedItems.scanned&&Math.round(sum*100)!==ocrScannedItems.printed&&
+        !confirm('הסכום לא אומת מול הקבלה. לשמור רק את הפריטים המסומנים בסך ₪'+sum.toFixed(2)+'?'))return;
       const signature=selectedItems.map(p=>Math.round(p.price*100)).sort((a,b)=>a-b).join(',');
       if(!editingReceipt&&selectedItems.length>=2&&expenses.some(e=>e.dateISO===todayISO()&&e.items?.map(p=>Math.round(p.price*100)).sort((a,b)=>a-b).join(',')===signature)
         && !confirm('כבר נשמרה היום קנייה עם אותם מחירים. לשמור שוב?'))return;
